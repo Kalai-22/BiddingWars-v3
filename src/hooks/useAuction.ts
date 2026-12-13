@@ -1122,7 +1122,7 @@ function reducer(state: AuctionState, action: Action): AuctionState {
   }
 }
 
-const SAVE_KEY = "ipl_auction_v5";
+const SAVE_KEY = "ipl_auction_v6";
 
 export function useAuction() {
   const [state, dispatch] = useReducer(reducer, undefined, createInitialState);
