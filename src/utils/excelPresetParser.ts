@@ -398,20 +398,38 @@ const RETENTION_HEADER_ALIASES = {
   priceCr: [
     "retained price (cr)",
     "retained price (₹ cr)",
+    "retained price (rs cr)",
     "retained amount (cr)",
+    "retained amount (₹ cr)",
     "retention price (cr)",
+    "retention price (₹ cr)",
     "retention amount (cr)",
+    "retention amount (₹ cr)",
+    "retained (cr)",
+    "retained (₹ cr)",
+    "retention (cr)",
+    "retained amt (cr)",
     "price (cr)",
+    "price (₹ cr)",
     "amount (cr)",
+    "amount (₹ cr)",
     "cost (cr)",
+    "price cr",
+    "amount cr",
+    "retained price cr",
+    "retention price cr",
+    "base price (cr)",
+    "base price (₹ cr)",
   ],
   priceLakhs: [
     "retained price (lakhs)",
+    "retained price (l)",
     "retained amount (lakhs)",
     "retention price (lakhs)",
     "retention amount (lakhs)",
     "price (lakhs)",
     "amount (lakhs)",
+    "base price (lakhs)",
     "lakhs",
   ],
   priceGeneric: [
@@ -420,12 +438,56 @@ const RETENTION_HEADER_ALIASES = {
     "retention price",
     "retention amount",
     "retained amt",
+    "retention fee",
+    "retained fee",
+    "purse deducted",
+    "deduction",
     "price",
     "amount",
     "cost",
+    "fee",
+    "salary",
     "slab",
+    "base price",
   ],
 };
+
+function findRetentionPriceColumns(headers: string[]): {
+  priceCr: number;
+  priceLakhs: number;
+  priceGeneric: number;
+} {
+  let priceCr = findColumnIndex(headers, RETENTION_HEADER_ALIASES.priceCr);
+  let priceLakhs = findColumnIndex(headers, RETENTION_HEADER_ALIASES.priceLakhs);
+  let priceGeneric = findColumnIndex(headers, RETENTION_HEADER_ALIASES.priceGeneric);
+
+  // Fuzzy fallback if exact alias didn't match (e.g. "Retained Price (Cr.)" or "Amt (₹ Cr)")
+  if (priceCr === -1 && priceLakhs === -1 && priceGeneric === -1) {
+    headers.forEach((h, idx) => {
+      if (!h) return;
+      const isPriceLike =
+        h.includes("price") ||
+        h.includes("amount") ||
+        h.includes("amt") ||
+        h.includes("cost") ||
+        h.includes("fee") ||
+        h.includes("salary") ||
+        h.includes("slab") ||
+        h.includes("purse");
+      if (!isPriceLike) return;
+
+      if (h.includes("lakh") || /\(l\)/i.test(h)) {
+        if (priceLakhs === -1) priceLakhs = idx;
+      } else if (h.includes("cr") || h.includes("crore")) {
+        if (priceCr === -1) priceCr = idx;
+      } else if (priceGeneric === -1) {
+        priceGeneric = idx;
+      }
+    });
+  }
+
+  return { priceCr, priceLakhs, priceGeneric };
+}
 
 const TEAM_KEYWORD_MAP: { keywords: string[]; id: string }[] = [
   { keywords: ["csk", "chennai", "super kings"], id: "CSK" },
@@ -483,8 +545,8 @@ function parseRetentionPriceToLakhs(
       if (!isNaN(num) && num > 0) {
         if (lower.includes("cr")) return Math.round(num * 100);
         if (lower.includes("l")) return Math.round(num);
-        // Plain number: <= 50 means Crores (e.g., 4, 11, 14, 18, 21, 23), > 50 means Lakhs (e.g., 400, 1400, 1800)
-        return num <= 50 ? Math.round(num * 100) : Math.round(num);
+        // Plain number: <= 30 means Crores (e.g., 4, 11, 14, 18, 21, 23, 27), > 30 means Lakhs (e.g., 50, 75, 100, 400, 1400, 1800)
+        return num <= 30 ? Math.round(num * 100) : Math.round(num);
       }
     }
   }
@@ -533,12 +595,13 @@ export function parseRetentionExcel(buffer: ArrayBuffer): RetentionExcelResult {
     );
   }
 
+  const priceCols = findRetentionPriceColumns(normalizedHeaders);
   const colIdx = {
     name: findColumnIndex(normalizedHeaders, HEADER_ALIASES.name),
     team: findColumnIndex(normalizedHeaders, RETENTION_HEADER_ALIASES.team),
-    priceCr: findColumnIndex(normalizedHeaders, RETENTION_HEADER_ALIASES.priceCr),
-    priceLakhs: findColumnIndex(normalizedHeaders, RETENTION_HEADER_ALIASES.priceLakhs),
-    priceGeneric: findColumnIndex(normalizedHeaders, RETENTION_HEADER_ALIASES.priceGeneric),
+    priceCr: priceCols.priceCr,
+    priceLakhs: priceCols.priceLakhs,
+    priceGeneric: priceCols.priceGeneric,
     role: findColumnIndex(normalizedHeaders, HEADER_ALIASES.role),
     country: findColumnIndex(normalizedHeaders, HEADER_ALIASES.country),
     category: findColumnIndex(normalizedHeaders, HEADER_ALIASES.category),

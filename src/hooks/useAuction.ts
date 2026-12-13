@@ -775,7 +775,7 @@ function reducer(state: AuctionState, action: Action): AuctionState {
         updatedRetMap = state.retentions || {};
         updatedTeams = state.teams.map((t) => {
           const newInitial = newConfig.initialPurseCr * 100;
-          const currentSpent = t.initialPurse - t.purse;
+          const currentSpent = t.squad.reduce((acc, s) => acc + s.amount, 0);
           return {
             ...t,
             initialPurse: newInitial,
@@ -786,7 +786,7 @@ function reducer(state: AuctionState, action: Action): AuctionState {
         // Just purse or squad limits changed
         updatedTeams = state.teams.map((t) => {
           const newInitial = newConfig.initialPurseCr * 100;
-          const currentSpent = t.initialPurse - t.purse;
+          const currentSpent = t.squad.reduce((acc, s) => acc + s.amount, 0);
           return {
             ...t,
             initialPurse: newInitial,
