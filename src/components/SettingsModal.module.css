@@ -1693,6 +1693,41 @@
   margin-bottom: 14px;
 }
 
+.retentionHeaderRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.retentionActions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.uploadPoolNoRetainBtn {
+  background: rgba(59, 130, 246, 0.14);
+  border: 1px solid rgba(59, 130, 246, 0.45);
+  color: #60a5fa;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: inline-flex;
+  align-items: center;
+}
+
+.uploadPoolNoRetainBtn:hover:not(:disabled) {
+  background: rgba(59, 130, 246, 0.24);
+  transform: translateY(-1px);
+  box-shadow: 0 3px 12px rgba(59, 130, 246, 0.2);
+}
+
 .retentionDesc {
   font-size: 0.76rem;
   color: var(--muted);

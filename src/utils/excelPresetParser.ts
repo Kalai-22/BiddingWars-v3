@@ -1,11 +1,26 @@
 import * as XLSX from "xlsx";
 import { AuctionPlayer, PLAYERS } from "../data/players";
+import { TEAMS_TEMPLATE } from "../data/teams";
 
 export interface ExcelParseResult {
   players: AuctionPlayer[];
   setsInOrder: { setName: string; count: number }[];
   sheetName: string;
   skippedRows: number;
+}
+
+export interface RetentionExcelEntry {
+  playerName: string;
+  teamId: string;
+  amountLakhs: number;
+  fallbackPlayer: AuctionPlayer;
+}
+
+export interface RetentionExcelResult {
+  entries: RetentionExcelEntry[];
+  sheetName: string;
+  skippedRows: number;
+  warnings: string[];
 }
 
 const HEADER_ALIASES = {
@@ -362,5 +377,288 @@ export function parseExcelToPlayers(buffer: ArrayBuffer): ExcelParseResult {
     setsInOrder,
     sheetName: chosenSheetName,
     skippedRows,
+  };
+}
+
+const RETENTION_HEADER_ALIASES = {
+  team: [
+    "team",
+    "franchise",
+    "retaining team",
+    "retaining franchise",
+    "retained by",
+    "retained team",
+    "2026 team",
+    "2025 team",
+    "original team",
+    "team id",
+    "franchise id",
+    "club",
+  ],
+  priceCr: [
+    "retained price (cr)",
+    "retained price (₹ cr)",
+    "retained amount (cr)",
+    "retention price (cr)",
+    "retention amount (cr)",
+    "price (cr)",
+    "amount (cr)",
+    "cost (cr)",
+  ],
+  priceLakhs: [
+    "retained price (lakhs)",
+    "retained amount (lakhs)",
+    "retention price (lakhs)",
+    "retention amount (lakhs)",
+    "price (lakhs)",
+    "amount (lakhs)",
+    "lakhs",
+  ],
+  priceGeneric: [
+    "retained price",
+    "retained amount",
+    "retention price",
+    "retention amount",
+    "retained amt",
+    "price",
+    "amount",
+    "cost",
+    "slab",
+  ],
+};
+
+const TEAM_KEYWORD_MAP: { keywords: string[]; id: string }[] = [
+  { keywords: ["csk", "chennai", "super kings"], id: "CSK" },
+  { keywords: ["mi", "mumbai", "indians"], id: "MI" },
+  { keywords: ["rcb", "bengaluru", "bangalore", "royal challengers"], id: "RCB" },
+  { keywords: ["kkr", "kolkata", "knight riders"], id: "KKR" },
+  { keywords: ["dc", "delhi", "capitals"], id: "DC" },
+  { keywords: ["pbks", "punjab", "kings"], id: "PBKS" },
+  { keywords: ["rr", "rajasthan", "royals"], id: "RR" },
+  { keywords: ["srh", "hyderabad", "sunrisers"], id: "SRH" },
+  { keywords: ["gt", "gujarat", "titans"], id: "GT" },
+  { keywords: ["lsg", "lucknow", "super giants"], id: "LSG" },
+];
+
+function resolveTeamId(raw: unknown): string | null {
+  const v = String(raw ?? "").trim().toLowerCase();
+  if (!v) return null;
+
+  const exact = TEAMS_TEMPLATE.find(
+    (t) => t.id.toLowerCase() === v || t.name.toLowerCase() === v
+  );
+  if (exact) return exact.id;
+
+  for (const entry of TEAM_KEYWORD_MAP) {
+    if (entry.keywords.some((kw) => v === kw || v.includes(kw))) {
+      return entry.id;
+    }
+  }
+  return null;
+}
+
+function parseRetentionPriceToLakhs(
+  lakhsRaw: unknown,
+  crRaw: unknown,
+  genericRaw: unknown
+): number | null {
+  if (lakhsRaw !== undefined && lakhsRaw !== null && String(lakhsRaw).trim() !== "") {
+    const cleaned = String(lakhsRaw).replace(/[₹,\s]/g, "").replace(/l(akhs?)?$/i, "");
+    const num = parseFloat(cleaned);
+    if (!isNaN(num) && num > 0) return Math.round(num);
+  }
+
+  if (crRaw !== undefined && crRaw !== null && String(crRaw).trim() !== "") {
+    const cleaned = String(crRaw).replace(/[₹,\s]/g, "").replace(/cr(ore)?s?$/i, "");
+    const num = parseFloat(cleaned);
+    if (!isNaN(num) && num > 0) return Math.round(num * 100);
+  }
+
+  if (genericRaw !== undefined && genericRaw !== null && String(genericRaw).trim() !== "") {
+    const rawStr = String(genericRaw).trim();
+    const lower = rawStr.toLowerCase();
+    const numMatch = rawStr.replace(/,/g, "").match(/(\d+(?:\.\d+)?)/);
+    if (numMatch) {
+      const num = parseFloat(numMatch[1]);
+      if (!isNaN(num) && num > 0) {
+        if (lower.includes("cr")) return Math.round(num * 100);
+        if (lower.includes("l")) return Math.round(num);
+        // Plain number: <= 50 means Crores (e.g., 4, 11, 14, 18, 21, 23), > 50 means Lakhs (e.g., 400, 1400, 1800)
+        return num <= 50 ? Math.round(num * 100) : Math.round(num);
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Parses an Excel/CSV file of retained players with their retaining team and retained price.
+ */
+export function parseRetentionExcel(buffer: ArrayBuffer): RetentionExcelResult {
+  const workbook = XLSX.read(buffer, { type: "array" });
+  if (!workbook.SheetNames.length) {
+    throw new Error("The uploaded Excel file contains no worksheets.");
+  }
+
+  let chosenSheetName = "";
+  let rows2D: unknown[][] = [];
+  let headerRowIdx = -1;
+  let normalizedHeaders: string[] = [];
+
+  for (const sheetName of workbook.SheetNames) {
+    const ws = workbook.Sheets[sheetName];
+    const grid = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: "" });
+    const scanLimit = Math.min(grid.length, 25);
+
+    for (let r = 0; r < scanLimit; r++) {
+      const row = grid[r] || [];
+      const norm = row.map(normalizeHeader);
+      const nameIdx = findColumnIndex(norm, HEADER_ALIASES.name);
+      const teamIdx = findColumnIndex(norm, RETENTION_HEADER_ALIASES.team);
+      if (nameIdx !== -1 && teamIdx !== -1) {
+        chosenSheetName = sheetName;
+        rows2D = grid;
+        headerRowIdx = r;
+        normalizedHeaders = norm;
+        break;
+      }
+    }
+    if (headerRowIdx !== -1) break;
+  }
+
+  if (headerRowIdx === -1) {
+    throw new Error(
+      'Could not find both "Player Name" and "Team / Franchise" columns in the uploaded retention Excel file.'
+    );
+  }
+
+  const colIdx = {
+    name: findColumnIndex(normalizedHeaders, HEADER_ALIASES.name),
+    team: findColumnIndex(normalizedHeaders, RETENTION_HEADER_ALIASES.team),
+    priceCr: findColumnIndex(normalizedHeaders, RETENTION_HEADER_ALIASES.priceCr),
+    priceLakhs: findColumnIndex(normalizedHeaders, RETENTION_HEADER_ALIASES.priceLakhs),
+    priceGeneric: findColumnIndex(normalizedHeaders, RETENTION_HEADER_ALIASES.priceGeneric),
+    role: findColumnIndex(normalizedHeaders, HEADER_ALIASES.role),
+    country: findColumnIndex(normalizedHeaders, HEADER_ALIASES.country),
+    category: findColumnIndex(normalizedHeaders, HEADER_ALIASES.category),
+    capped: findColumnIndex(normalizedHeaders, HEADER_ALIASES.capped),
+    set: findColumnIndex(normalizedHeaders, HEADER_ALIASES.set),
+    batting: findColumnIndex(normalizedHeaders, HEADER_ALIASES.batting),
+    bowling: findColumnIndex(normalizedHeaders, HEADER_ALIASES.bowling),
+  };
+
+  const existingByName = new Map<string, AuctionPlayer>();
+  PLAYERS.forEach((p) => existingByName.set(p.name.trim().toLowerCase(), p));
+
+  const entries: RetentionExcelEntry[] = [];
+  const warnings: string[] = [];
+  let skippedRows = 0;
+  const teamCappedCounter = new Map<string, number>();
+  const seenNames = new Set<string>();
+
+  for (let r = headerRowIdx + 1; r < rows2D.length; r++) {
+    const row = rows2D[r];
+    if (!row || row.length === 0) continue;
+
+    const rawName = String(row[colIdx.name] ?? "").trim();
+    if (!rawName || /^total/i.test(rawName)) {
+      if (row.some((cell) => String(cell ?? "").trim() !== "")) {
+        skippedRows++;
+      }
+      continue;
+    }
+
+    const teamId = resolveTeamId(row[colIdx.team]);
+    if (!teamId) {
+      skippedRows++;
+      warnings.push(`Row ${r + 1} (${rawName}): Unknown or empty team "${String(row[colIdx.team] ?? "").trim()}"`);
+      continue;
+    }
+
+    const nameKey = rawName.toLowerCase();
+    if (seenNames.has(nameKey)) {
+      skippedRows++;
+      warnings.push(`Row ${r + 1} (${rawName}): Duplicate player in retention sheet`);
+      continue;
+    }
+    seenNames.add(nameKey);
+
+    const existingMatch = existingByName.get(nameKey);
+    const setName =
+      colIdx.set !== -1 && String(row[colIdx.set] ?? "").trim()
+        ? String(row[colIdx.set]).trim()
+        : existingMatch?.set || "RETAINED PLAYERS";
+
+    const role = colIdx.role !== -1 ? normalizeRole(row[colIdx.role]) : existingMatch?.role || "BAT";
+    const { country, flag } =
+      colIdx.country !== -1
+        ? extractCountryAndFlag(row[colIdx.country])
+        : { country: existingMatch?.country || "India", flag: existingMatch?.flag || "" };
+    const overseas =
+      colIdx.category !== -1 || colIdx.country !== -1
+        ? parseOverseas(colIdx.category !== -1 ? row[colIdx.category] : undefined, country)
+        : existingMatch?.overseas ?? false;
+    const capped =
+      colIdx.capped !== -1
+        ? parseCapped(row[colIdx.capped], setName)
+        : existingMatch?.capped ?? true;
+
+    let amountLakhs = parseRetentionPriceToLakhs(
+      colIdx.priceLakhs !== -1 ? row[colIdx.priceLakhs] : undefined,
+      colIdx.priceCr !== -1 ? row[colIdx.priceCr] : undefined,
+      colIdx.priceGeneric !== -1 ? row[colIdx.priceGeneric] : undefined
+    );
+
+    if (amountLakhs === null) {
+      if (!capped) {
+        amountLakhs = 400;
+      } else {
+        const count = (teamCappedCounter.get(teamId) || 0) + 1;
+        teamCappedCounter.set(teamId, count);
+        amountLakhs = count === 1 ? 1800 : count === 2 ? 1400 : 1100;
+      }
+      warnings.push(`Row ${r + 1} (${rawName}): No price found, defaulted to ₹${(amountLakhs / 100).toFixed(2)} Cr`);
+    }
+
+    const batting = colIdx.batting !== -1 ? cleanStyle(row[colIdx.batting]) : existingMatch?.batting;
+    const bowling = colIdx.bowling !== -1 ? cleanStyle(row[colIdx.bowling]) : existingMatch?.bowling;
+
+    const fallbackPlayer: AuctionPlayer = {
+      name: existingMatch?.name || rawName,
+      originalTeam: teamId,
+      role,
+      country,
+      flag: flag || existingMatch?.flag || "",
+      overseas,
+      capped,
+      basePrice: existingMatch?.basePrice || 200,
+      set: setName,
+      batting,
+      bowling,
+      status: "retained",
+      soldTo: teamId,
+      soldFor: amountLakhs,
+      isRtm: false,
+      imageFile: existingMatch?.imageFile ?? null,
+    };
+
+    entries.push({
+      playerName: fallbackPlayer.name,
+      teamId,
+      amountLakhs,
+      fallbackPlayer,
+    });
+  }
+
+  if (entries.length === 0) {
+    throw new Error("No valid retention rows (with Player Name and Team) were found in the uploaded file.");
+  }
+
+  return {
+    entries,
+    sheetName: chosenSheetName,
+    skippedRows,
+    warnings,
   };
 }

@@ -41,6 +41,7 @@ export default function AuctionDashboard() {
     startAcceleratedRound,
     editSoldPlayer,
     retainPlayer,
+    bulkRetainPlayers,
     updatePlayer,
   } = useAuction();
 
@@ -341,6 +342,7 @@ export default function AuctionDashboard() {
         onStartAcceleratedRound={startAcceleratedRound}
         onEditSoldPlayer={editSoldPlayer}
         onRetainPlayer={retainPlayer}
+        onBulkRetainPlayers={bulkRetainPlayers}
         onUpdatePlayer={updatePlayer}
         onReset={reset}
         onFinish={finish}
