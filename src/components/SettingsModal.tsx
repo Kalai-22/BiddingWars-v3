@@ -1248,6 +1248,8 @@ export default function SettingsModal({
                             <option value={4}>4 Players</option>
                             <option value={5}>5 Players</option>
                             <option value={6}>6 Players</option>
+                            <option value={12}>12 Players</option>
+                            <option value={15}>15 Players</option>
                           </select>
                         </label>
                       )}

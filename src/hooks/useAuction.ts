@@ -1,4 +1,8 @@
 import { PLAYERS, AuctionPlayer, BID_STEPS, sortPlayersBySetOrder } from "@/data/players";
+import {
+  DEFAULT_RETAINED_PLAYERS,
+  DEFAULT_AUCTION_POOL_PLAYERS,
+} from "@/data/defaultRetentionAuctionData";
 import { Team, buildTeams, SoldEntry } from "@/data/teams";
 import { useCallback, useReducer, useEffect, useState } from "react";
 
@@ -110,7 +114,7 @@ export const DEFAULT_CONFIG: AuctionConfig = {
   minSquad: 18,
   maxOverseas: 8,
   retentionsEnabled: true,
-  maxRetentions: 3,
+  maxRetentions: 12,
   rtmEnabled: true,
   maxRtm: 2,
 };
@@ -134,22 +138,31 @@ export function getTeamMaxRtm(team: Team, config: AuctionConfig): number {
   return baseRtm + unusedRetentions;
 }
 
-// Default initial retentions: empty by default so all 269 players enter live auction
-export const DEFAULT_RETENTIONS: TeamRetentionSelection = {};
+// Default initial retentions from Excel 1
+export const DEFAULT_RETENTIONS: TeamRetentionSelection = DEFAULT_RETAINED_PLAYERS.reduce(
+  (acc, p) => {
+    if (p.soldTo) {
+      if (!acc[p.soldTo]) acc[p.soldTo] = [];
+      acc[p.soldTo].push(p.name);
+    }
+    return acc;
+  },
+  {} as TeamRetentionSelection
+);
 
 export function initAuctionData(
   config: AuctionConfig = DEFAULT_CONFIG,
   customRetentions?: TeamRetentionSelection
 ) {
   const baseTeams = buildTeams(config.initialPurseCr);
-  const retMap = customRetentions || {};
 
   if (!config.retentionsEnabled) {
-    const all = PLAYERS.map((p) => ({
+    const all = [...DEFAULT_RETAINED_PLAYERS, ...DEFAULT_AUCTION_POOL_PLAYERS].map((p) => ({
       ...p,
       status: "pending" as const,
       soldTo: undefined,
       soldFor: undefined,
+      isRtm: false,
     }));
     return {
       teams: baseTeams,
@@ -158,6 +171,44 @@ export function initAuctionData(
       retentions: {},
     };
   }
+
+  // Default startup / reset: use exact retained players (Excel 1) with their exact Retention Price (₹ Cr)
+  // and exact auction pool (Excel 2)
+  if (!customRetentions) {
+    const updatedTeams = baseTeams.map((team) => {
+      const retainedForTeam = DEFAULT_RETAINED_PLAYERS.filter((p) => p.soldTo === team.id);
+      const deductionLakhs = retainedForTeam.reduce((sum, p) => sum + (p.soldFor || 0), 0);
+      const retainedSquadEntries: SoldEntry[] = retainedForTeam.map((p) => ({
+        playerName: p.name,
+        amount: p.soldFor || 0,
+        role: p.role,
+        overseas: p.overseas,
+        isRetained: true,
+      }));
+      const overseasCount = retainedForTeam.filter((p) => p.overseas).length;
+
+      return {
+        ...team,
+        purse: Math.max(0, team.initialPurse - deductionLakhs),
+        squad: retainedSquadEntries,
+        overseas: overseasCount,
+        rtmUsed: 0,
+      };
+    });
+
+    const retainedClone = DEFAULT_RETAINED_PLAYERS.map((p) => ({ ...p }));
+    const poolClone = DEFAULT_AUCTION_POOL_PLAYERS.map((p) => ({ ...p }));
+    const all = [...retainedClone, ...poolClone];
+
+    return {
+      teams: updatedTeams,
+      allPlayers: all,
+      auctionPool: poolClone,
+      retentions: DEFAULT_RETENTIONS,
+    };
+  }
+
+  const retMap = customRetentions;
 
   // Filter retentions to maxRetentions limit
   const cappedRetMap: TeamRetentionSelection = {};
@@ -1071,7 +1122,7 @@ function reducer(state: AuctionState, action: Action): AuctionState {
   }
 }
 
-const SAVE_KEY = "ipl_auction_v4";
+const SAVE_KEY = "ipl_auction_v5";
 
 export function useAuction() {
   const [state, dispatch] = useReducer(reducer, undefined, createInitialState);
