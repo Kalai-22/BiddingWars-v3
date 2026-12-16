@@ -573,26 +573,10 @@ export default function SettingsModal({
           throw new Error("Unable to read retention Excel file.");
         }
         const parsed = parseRetentionExcel(buffer);
-        const allNamesMap = new Map<string, AuctionPlayer>();
-        allPlayers.forEach((p) => allNamesMap.set(p.name.trim().toLowerCase(), p));
-
-        const matchedEntries = parsed.entries.filter((ent) =>
-          allNamesMap.has(ent.playerName.trim().toLowerCase())
-        );
-        const unmatchedCount = parsed.entries.length - matchedEntries.length;
-
-        if (matchedEntries.length === 0) {
-          throw new Error(
-            "None of the player names in the uploaded retention Excel matched the current player pool."
-          );
-        }
-
         if (onBulkRetainPlayers) {
-          onBulkRetainPlayers(matchedEntries);
+          onBulkRetainPlayers(parsed.entries);
           setRetainFeedback(
-            `Retained ${matchedEntries.length} players from ${file.name}!${
-              unmatchedCount > 0 ? ` (${unmatchedCount} unmatched skipped)` : ""
-            }`
+            `Processed ${parsed.entries.length} retention entries from ${file.name}!`
           );
           setTimeout(() => setRetainFeedback(null), 5000);
         }

@@ -851,63 +851,123 @@ function reducer(state: AuctionState, action: Action): AuctionState {
       const { entries } = action;
       if (!entries.length) return state;
 
-      // Map canonical lowercase name -> entry
-      const byLowerName = new Map<string, { playerName: string; teamId: string; amountLakhs: number }>();
-      entries.forEach((e) => {
-        byLowerName.set(e.playerName.trim().toLowerCase(), e);
-      });
+      // Helper to normalize player names for smart matching (e.g. "R. Sai Kishore" <-> "Sai Kishore", "Gurnoor Brar" <-> "Gurnoor Singh Brar")
+      const findMatchingPlayer = (rawName: string): AuctionPlayer | undefined => {
+        const lower = rawName.trim().toLowerCase();
+        const exact = state.allPlayers.find((p) => p.name.trim().toLowerCase() === lower);
+        if (exact) return exact;
+
+        const cleanTokens = (s: string) =>
+          s
+            .toLowerCase()
+            .replace(/\./g, " ")
+            .split(/\s+/)
+            .filter((t) => t.length > 1); // ignore single-letter initials like "r"
+
+        const targetTokens = cleanTokens(rawName);
+        if (targetTokens.length === 0) return undefined;
+
+        const tokenMatches = state.allPlayers.filter((p) => {
+          const pTokens = cleanTokens(p.name);
+          if (pTokens.length === 0) return false;
+          const allTargetInP = targetTokens.every((t) => pTokens.includes(t));
+          const allPInTarget = pTokens.every((t) => targetTokens.includes(t));
+          return allTargetInP || allPInTarget;
+        });
+
+        return tokenMatches.length === 1 ? tokenMatches[0] : undefined;
+      };
 
       const retainedNamesSet = new Set<string>();
       const updatedRetMap: TeamRetentionSelection = { ...state.retentions };
       const teamAdditions = new Map<string, { entry: SoldEntry; amountLakhs: number; isOverseas: boolean }[]>();
+      const playerRetentionMap = new Map<string, { teamId: string; amountLakhs: number }>();
+      const newCustomRetainedPlayers: AuctionPlayer[] = [];
 
-      const updatedAll = state.allPlayers.map((p) => {
-        const match = byLowerName.get(p.name.trim().toLowerCase());
-        if (!match) return p;
+      for (const entry of entries) {
+        const matchedPlayer = findMatchingPlayer(entry.playerName);
+        const canonicalName = matchedPlayer ? matchedPlayer.name : entry.playerName.trim();
 
-        // Skip if already sold/retained
-        if (p.status === "sold" || p.status === "retained") return p;
+        // Skip if already retained or sold in current state, or already processed in this batch
+        if (retainedNamesSet.has(canonicalName)) continue;
+        if (matchedPlayer && (matchedPlayer.status === "sold" || matchedPlayer.status === "retained")) {
+          continue;
+        }
 
-        // Respect maxRetentions limit if retentions are enabled
-        const existingTeamRet = updatedRetMap[match.teamId] || [];
-        const pendingAddsForTeam = teamAdditions.get(match.teamId) || [];
+        // Respect maxRetentions limit if retentions are enabled (using updatedRetMap alone, no double-counting)
+        const currentTeamRet = updatedRetMap[entry.teamId] || [];
         if (
           state.config.retentionsEnabled &&
           state.config.maxRetentions > 0 &&
-          existingTeamRet.length + pendingAddsForTeam.length >= state.config.maxRetentions
+          currentTeamRet.length >= state.config.maxRetentions
         ) {
-          return p;
+          continue;
         }
 
-        retainedNamesSet.add(p.name);
-        updatedRetMap[match.teamId] = [
-          ...existingTeamRet.filter((n) => n !== p.name),
-          p.name,
+        retainedNamesSet.add(canonicalName);
+        updatedRetMap[entry.teamId] = [
+          ...currentTeamRet.filter((n) => n !== canonicalName),
+          canonicalName,
         ];
 
+        const role = matchedPlayer?.role || "AR";
+        const overseas = matchedPlayer?.overseas ?? false;
+
         const soldEntry: SoldEntry = {
-          playerName: p.name,
-          amount: match.amountLakhs,
-          role: p.role,
-          overseas: p.overseas,
+          playerName: canonicalName,
+          amount: entry.amountLakhs,
+          role,
+          overseas,
           isRetained: true,
         };
+
+        const pendingAddsForTeam = teamAdditions.get(entry.teamId) || [];
         pendingAddsForTeam.push({
           entry: soldEntry,
-          amountLakhs: match.amountLakhs,
-          isOverseas: p.overseas,
+          amountLakhs: entry.amountLakhs,
+          isOverseas: overseas,
         });
-        teamAdditions.set(match.teamId, pendingAddsForTeam);
+        teamAdditions.set(entry.teamId, pendingAddsForTeam);
 
+        if (matchedPlayer) {
+          playerRetentionMap.set(matchedPlayer.name, {
+            teamId: entry.teamId,
+            amountLakhs: entry.amountLakhs,
+          });
+        } else {
+          // Player not in current pool -> add as new retained player so any retained list works
+          newCustomRetainedPlayers.push({
+            name: canonicalName,
+            originalTeam: entry.teamId,
+            role: "AR",
+            country: "India",
+            flag: "",
+            overseas: false,
+            capped: true,
+            basePrice: Math.min(200, entry.amountLakhs),
+            set: "RETAINED PLAYERS",
+            status: "retained",
+            soldTo: entry.teamId,
+            soldFor: entry.amountLakhs,
+            isRtm: false,
+            imageFile: null,
+          });
+        }
+      }
+
+      const updatedAllExisting = state.allPlayers.map((p) => {
+        const ret = playerRetentionMap.get(p.name);
+        if (!ret) return p;
         return {
           ...p,
           status: "retained" as const,
-          soldTo: match.teamId,
-          soldFor: match.amountLakhs,
+          soldTo: ret.teamId,
+          soldFor: ret.amountLakhs,
           isRtm: false,
         };
       });
 
+      const updatedAll = [...updatedAllExisting, ...newCustomRetainedPlayers];
       const updatedPool = state.auctionPool.filter((p) => !retainedNamesSet.has(p.name));
       const newIdx = Math.min(state.currentIdx, Math.max(0, updatedPool.length - 1));
 
