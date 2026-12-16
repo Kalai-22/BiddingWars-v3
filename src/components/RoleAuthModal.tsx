@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect } from "react";
-import { ShieldIcon, LockIcon, UserIcon, EyeIcon, CrossIcon, CheckIcon, GavelIcon, SettingsIcon } from "@/components/Icons";
+import { ShieldIcon, LockIcon, UserIcon, EyeIcon, CrossIcon, CheckIcon, GavelIcon, SettingsIcon, ArrowLeftIcon } from "@/components/Icons";
 import styles from "./RoleAuthModal.module.css";
 
 export type UserRole = "auctioneer" | "manager" | "viewer";
@@ -207,8 +207,10 @@ export default function RoleAuthModal({ isOpen, currentRole, onSelectRole, onClo
                   setPinInput("");
                   setPinError("");
                 }}
+                style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 }}
               >
-                Back
+                <ArrowLeftIcon size={16} />
+                <span>Back</span>
               </button>
               <button type="submit" className={styles.pinSubmitBtn}>
                 Authorize &amp; Enter

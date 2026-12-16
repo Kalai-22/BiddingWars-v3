@@ -474,7 +474,23 @@ export function RupeeIcon({ className, size = 16, style, title }: IconProps) {
   );
 }
 
-export function ArrowLeftIcon({ className, size = 16, style, title }: IconProps) {
+export function ArrowLeftIcon({ className, size = 18, style, title }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      className={className}
+      style={style}
+    >
+      {title && <title>{title}</title>}
+      <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" />
+    </svg>
+  );
+}
+
+export function HistoryIcon({ className, size = 16, style, title }: IconProps) {
   return (
     <svg
       width={size}
@@ -489,8 +505,25 @@ export function ArrowLeftIcon({ className, size = 16, style, title }: IconProps)
       style={style}
     >
       {title && <title>{title}</title>}
-      <line x1="19" y1="12" x2="5" y2="12" />
-      <polyline points="12 19 5 12 12 5" />
+      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+      <path d="M3 3v5h5" />
+      <path d="M12 7v5l4 2" />
+    </svg>
+  );
+}
+
+export function PlayIcon({ className, size = 15, style, title }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      className={className}
+      style={style}
+    >
+      {title && <title>{title}</title>}
+      <polygon points="6 4 20 12 6 20 6 4" />
     </svg>
   );
 }

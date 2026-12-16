@@ -966,6 +966,7 @@ export function useAuction() {
 
   const startSetup = useCallback((cfg: AuctionConfig) => dispatch({ type: "START_SETUP", config: cfg }), []);
   const launchAuction = useCallback(() => dispatch({ type: "LAUNCH_AUCTION" }), []);
+  const loadState = useCallback((nextState: AuctionState) => dispatch({ type: "LOAD", state: nextState }), []);
   const confirmRetentions = useCallback(
     (retentions: TeamRetentionSelection, updatedPlayers?: AuctionPlayer[]) =>
       dispatch({ type: "CONFIRM_RETENTIONS", retentions, updatedPlayers }),
@@ -1051,6 +1052,7 @@ export function useAuction() {
     isClientLoaded,
     startSetup,
     launchAuction,
+    loadState,
     confirmRetentions,
     raiseBid,
     sell,

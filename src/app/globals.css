@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Outfit:wght@400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
 
 :root,
 [data-theme="light"] {
@@ -95,7 +95,8 @@ body {
 }
 
 button {
-  font-family: inherit;
+  font-family: 'Plus Jakarta Sans', 'Outfit', sans-serif !important;
+  letter-spacing: 0.015em;
 }
 
 a {

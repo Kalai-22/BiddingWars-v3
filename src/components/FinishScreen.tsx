@@ -1,9 +1,9 @@
 "use client";
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { AuctionPlayer, formatCr, PLAYERS } from "@/data/players";
 import { Team, TEAM_LOGO_MAP } from "@/data/teams";
 import ThemeToggle from "@/components/ThemeToggle";
-import { GlobeIcon, DownloadIcon, TrophyIcon, RefreshIcon, ZapIcon } from "@/components/Icons";
+import { GlobeIcon, DownloadIcon, TrophyIcon, RefreshIcon, ZapIcon, ArrowLeftIcon } from "@/components/Icons";
 import styles from "./FinishScreen.module.css";
 
 interface Props {
@@ -12,6 +12,10 @@ interface Props {
   onReset: () => void;
   onStartAcceleratedRound?: () => void;
   userRole?: "auctioneer" | "manager" | "viewer";
+  isHistoryView?: boolean;
+  onBack?: () => void;
+  autoPrintPdf?: boolean;
+  auctionTitle?: string;
 }
 
 export default function FinishScreen({
@@ -20,6 +24,10 @@ export default function FinishScreen({
   onReset,
   onStartAcceleratedRound,
   userRole = "auctioneer",
+  isHistoryView = false,
+  onBack,
+  autoPrintPdf = false,
+  auctionTitle,
 }: Props) {
   // Tabs: "teams" (Assemble Squads), "topBuys", "retained", "unsold"
   const [activeTab, setActiveTab] = useState<"teams" | "topBuys" | "retained" | "unsold">("teams");
@@ -27,6 +35,16 @@ export default function FinishScreen({
   const [selectedTeam, setSelectedTeam] = useState<string>("ALL");
   // Print Mode: "squads" for all franchise rosters, "unsold" for unsold catalog
   const [printMode, setPrintMode] = useState<"squads" | "unsold">("squads");
+
+  useEffect(() => {
+    if (autoPrintPdf) {
+      setPrintMode("squads");
+      const t = setTimeout(() => {
+        window.print();
+      }, 200);
+      return () => clearTimeout(t);
+    }
+  }, [autoPrintPdf]);
 
   const soldPlayers = players
     .filter((p) => p.status === "sold" && p.soldFor)
@@ -77,13 +95,37 @@ export default function FinishScreen({
       {/* Top Header */}
       <div className={styles.header}>
         <div className={styles.titleWrap}>
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              title="Back to Auction Hub"
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 12,
+                background: "rgba(255,255,255,0.06)",
+                border: "1px solid rgba(255,255,255,0.14)",
+                color: "var(--text, #f8fafc)",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: "pointer",
+                flexShrink: 0,
+              }}
+            >
+              <ArrowLeftIcon size={20} />
+            </button>
+          )}
           <img
             src="/bidding-wars-logo.jpg"
             alt="BIDDING WARS"
             className={styles.brandLogo}
           />
           <div>
-            <h1 className={styles.title}>BIDDING WARS · AUCTION COMPLETED</h1>
+            <h1 className={styles.title}>
+              {auctionTitle ? `${auctionTitle.toUpperCase()} · FINAL SUMMARY` : "BIDDING WARS · AUCTION COMPLETED"}
+            </h1>
             <p className={styles.subtitle}>
               Cricket&apos;s Craziest Auction Ride · Season Wrap-Up &amp; Franchise Rosters
             </p>
@@ -111,7 +153,7 @@ export default function FinishScreen({
             </button>
           )}
 
-          {userRole !== "viewer" && unsoldPlayers.length > 0 && onStartAcceleratedRound && (
+          {!isHistoryView && userRole !== "viewer" && unsoldPlayers.length > 0 && onStartAcceleratedRound && (
             <button
               className={styles.acceleratedRoundBtn}
               onClick={onStartAcceleratedRound}
@@ -124,7 +166,7 @@ export default function FinishScreen({
 
           <ThemeToggle />
 
-          {userRole !== "viewer" && (
+          {!isHistoryView && userRole !== "viewer" && (
             <button className={styles.resetBtn} onClick={onReset} title="Restart fresh auction">
               <RefreshIcon size={15} />
               <span>Restart Auction</span>
@@ -134,7 +176,7 @@ export default function FinishScreen({
       </div>
 
       {/* Accelerated Round Available Banner */}
-      {userRole !== "viewer" && unsoldPlayers.length > 0 && onStartAcceleratedRound && (
+      {!isHistoryView && userRole !== "viewer" && unsoldPlayers.length > 0 && onStartAcceleratedRound && (
         <div className={styles.acceleratedBanner}>
           <div className={styles.acceleratedBannerLeft}>
             <div className={styles.acceleratedBannerIcon}>
@@ -205,7 +247,7 @@ export default function FinishScreen({
           </span>
           {unsoldPlayers.length > 0 && (
             <div className={styles.statBoxBtnRow}>
-              {userRole !== "viewer" && onStartAcceleratedRound && (
+              {!isHistoryView && userRole !== "viewer" && onStartAcceleratedRound && (
                 <button
                   className={styles.statBoxAccelerateBtn}
                   onClick={onStartAcceleratedRound}
@@ -752,7 +794,7 @@ export default function FinishScreen({
                     <DownloadIcon size={15} />
                     <span>Download Unsold PDF</span>
                   </button>
-                  {userRole !== "viewer" && onStartAcceleratedRound && (
+                  {!isHistoryView && userRole !== "viewer" && onStartAcceleratedRound && (
                     <button
                       className={styles.acceleratedRoundBtn}
                       onClick={onStartAcceleratedRound}

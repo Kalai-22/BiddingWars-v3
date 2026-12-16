@@ -40,6 +40,7 @@ import {
   RefreshIcon,
   EditIcon,
   UploadIcon,
+  ArrowLeftIcon,
 } from "@/components/Icons";
 import { parseExcelToPlayers, ExcelParseResult } from "@/utils/excelPresetParser";
 import styles from "./SettingsModal.module.css";
@@ -74,6 +75,7 @@ interface Props {
   onStartAuction?: () => void;
   onBackToFormat?: () => void;
   onSwitchRole?: () => void;
+  onBack?: () => void;
 }
 
 export default function SettingsModal({
@@ -101,6 +103,7 @@ export default function SettingsModal({
   onStartAuction,
   onBackToFormat,
   onSwitchRole,
+  onBack,
 }: Props) {
   // Tabs: 'pool' (Excel view), 'preAuction', 'presets', 'general'
   const [activeTab, setActiveTab] = useState<"pool" | "preAuction" | "presets" | "general">(() =>
@@ -685,6 +688,16 @@ export default function SettingsModal({
         {/* Modal Header */}
         <div className={styles.header}>
           <div className={styles.headerLeft}>
+            {fullPage && (onBack || onBackToFormat) && (
+              <button
+                type="button"
+                className={styles.backIconBtn}
+                onClick={onBack || onBackToFormat}
+                title="Go Back"
+              >
+                <ArrowLeftIcon size={20} />
+              </button>
+            )}
             <SettingsIcon className={styles.gearIcon} size={22} />
             <div>
               <h2 className={styles.title}>

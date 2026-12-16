@@ -12,8 +12,16 @@ import PlayerSearchBar from "@/components/PlayerSearchBar";
 import UndoSellButton from "@/components/UndoSellButton";
 import SettingsModal from "@/components/SettingsModal";
 import RoleAuthModal, { UserRole } from "@/components/RoleAuthModal";
-import AuctionFormatSetup from "@/components/AuctionFormatSetup";
-import { SettingsIcon, GavelIcon, EyeIcon } from "@/components/Icons";
+import AuctionFormatSetup, { AuctionFormatType } from "@/components/AuctionFormatSetup";
+import AuctionHub from "@/components/AuctionHub";
+import { SettingsIcon, GavelIcon, EyeIcon, ArrowLeftIcon } from "@/components/Icons";
+import {
+  StoredAuctionRecord,
+  AuctionFormatLabel,
+  getAllStoredAuctions,
+  upsertStoredAuction,
+  createAuctionId,
+} from "@/utils/auctionStorage";
 import { AuctionPlayer } from "@/data/players";
 import { Team } from "@/data/teams";
 import styles from "./page.module.css";
@@ -44,6 +52,7 @@ export default function AuctionDashboard() {
     retainPlayer,
     updatePlayer,
     launchAuction,
+    loadState,
   } = useAuction();
 
   const [selectedTeamModal, setSelectedTeamModal] = useState<Team | null>(null);
@@ -52,12 +61,21 @@ export default function AuctionDashboard() {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(true);
   const [viewStep, setViewStep] = useState<
     | "auth"
+    | "hub"
     | "auctioneer-format"
     | "auctioneer-settings"
     | "manager-settings"
-    | "viewer-waiting"
+    | "history-view"
     | "stage"
   >("auth");
+  const [activeAuctionId, setActiveAuctionId] = useState<string | null>(null);
+  const [activeAuctionTitle, setActiveAuctionTitle] = useState<string>("IPL Mega Auction");
+  const [activeAuctionFormat, setActiveAuctionFormat] = useState<AuctionFormatLabel>("mega");
+  const [activeCreatedAt, setActiveCreatedAt] = useState<number>(0);
+  const [historyViewState, setHistoryViewState] = useState<{
+    record: StoredAuctionRecord;
+    autoPrintPdf: boolean;
+  } | null>(null);
   const [lastSale, setLastSale] = useState<{
     player: AuctionPlayer;
     team: Team | null;
@@ -69,16 +87,56 @@ export default function AuctionDashboard() {
       state.allPlayers.some((p) => p.status === "sold" || p.status === "unsold")
   );
 
+  // Seed legacy active auction into multi-auction storage if needed
+  useEffect(() => {
+    if (!isClientLoaded) return;
+    const existing = getAllStoredAuctions();
+    if (existing.length === 0 && (isLiveAuctionActive || state.phase === "finished")) {
+      const seedId = createAuctionId();
+      const now = Date.now();
+      setActiveAuctionId(seedId);
+      setActiveAuctionTitle("IPL Auction 2026");
+      setActiveAuctionFormat("mega");
+      setActiveCreatedAt(now);
+      upsertStoredAuction({
+        id: seedId,
+        title: "IPL Auction 2026",
+        format: "mega",
+        status: state.phase === "finished" ? "completed" : "live",
+        createdAt: now,
+        updatedAt: now,
+        state,
+      });
+    }
+  }, [isClientLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Persist active auction changes into multi-auction storage
+  useEffect(() => {
+    if (!isClientLoaded || !activeAuctionId) return;
+    if (!isLiveAuctionActive && state.phase !== "finished") return;
+    upsertStoredAuction({
+      id: activeAuctionId,
+      title: activeAuctionTitle,
+      format: activeAuctionFormat,
+      status: state.phase === "finished" ? "completed" : "live",
+      createdAt: activeCreatedAt,
+      updatedAt: Date.now(),
+      state,
+    });
+  }, [
+    isClientLoaded,
+    activeAuctionId,
+    activeAuctionTitle,
+    activeAuctionFormat,
+    activeCreatedAt,
+    state,
+    isLiveAuctionActive,
+  ]);
+
   const handleSelectRole = (role: UserRole) => {
     setUserRole(role);
     setIsAuthModalOpen(false);
-    if (role === "viewer") {
-      setViewStep(isLiveAuctionActive ? "stage" : "viewer-waiting");
-    } else if (role === "manager") {
-      setViewStep("manager-settings");
-    } else {
-      setViewStep("auctioneer-format");
-    }
+    setViewStep("hub");
   };
 
   // When a player is sold, record the sale to show the 10s floating undo button
@@ -178,43 +236,65 @@ export default function AuctionDashboard() {
     );
   }
 
-  if (viewStep === "viewer-waiting") {
+  if (viewStep === "hub") {
     return (
-      <div className={styles.waitingPage}>
-        <div className={styles.waitingCard}>
-          <div className={styles.waitingBadge}>VIEWER • SPECTATOR GATE</div>
-          <div className={styles.waitingIconWrap}>
-            <EyeIcon size={28} />
-          </div>
-          <h1 className={styles.waitingTitle}>NO LIVE AUCTION STARTED YET</h1>
-          <p className={styles.waitingDesc}>
-            Viewers can enter the live auction floor only after the Auctioneer configures and launches an auction.
-          </p>
-          <div className={styles.waitingActions}>
-            <button
-              type="button"
-              className={styles.waitingSecondaryBtn}
-              onClick={() => {
-                setViewStep("auth");
-                setIsAuthModalOpen(true);
-              }}
-            >
-              Back to Authorization
-            </button>
-            <button
-              type="button"
-              className={styles.waitingPrimaryBtn}
-              onClick={() => {
-                if (isLiveAuctionActive) {
-                  setViewStep("stage");
-                }
-              }}
-            >
-              Check Live Status
-            </button>
-          </div>
-        </div>
-      </div>
+      <AuctionHub
+        userRole={userRole}
+        onBack={() => {
+          setViewStep("auth");
+          setIsAuthModalOpen(true);
+        }}
+        onCreateNewAuction={() => {
+          reset();
+          const newId = createAuctionId();
+          const now = Date.now();
+          setActiveAuctionId(newId);
+          setActiveCreatedAt(now);
+          setActiveAuctionTitle("IPL Mega Auction");
+          setActiveAuctionFormat("mega");
+          setViewStep("auctioneer-format");
+        }}
+        onResumeAuction={(record, target = "stage") => {
+          setActiveAuctionId(record.id);
+          setActiveAuctionTitle(record.title);
+          setActiveAuctionFormat(record.format);
+          setActiveCreatedAt(record.createdAt);
+          loadState(record.state);
+          setViewStep(target === "settings" ? "auctioneer-settings" : "stage");
+        }}
+        onOpenManagerGeneralSettings={(record) => {
+          if (record) {
+            setActiveAuctionId(record.id);
+            setActiveAuctionTitle(record.title);
+            setActiveAuctionFormat(record.format);
+            setActiveCreatedAt(record.createdAt);
+            loadState(record.state);
+          }
+          setViewStep("manager-settings");
+        }}
+        onViewHistory={(record, autoPrintPdf = false) => {
+          setHistoryViewState({ record, autoPrintPdf });
+          setViewStep("history-view");
+        }}
+      />
+    );
+  }
+
+  if (viewStep === "history-view" && historyViewState) {
+    return (
+      <FinishScreen
+        teams={historyViewState.record.state.teams}
+        players={historyViewState.record.state.allPlayers}
+        onReset={() => setViewStep("hub")}
+        userRole={userRole}
+        isHistoryView={true}
+        autoPrintPdf={historyViewState.autoPrintPdf}
+        auctionTitle={historyViewState.record.title}
+        onBack={() => {
+          setHistoryViewState(null);
+          setViewStep("hub");
+        }}
+      />
     );
   }
 
@@ -224,7 +304,14 @@ export default function AuctionDashboard() {
         currentConfig={state.config}
         allPlayers={state.allPlayers}
         isLiveStarted={isLiveAuctionActive}
-        onContinueToSettings={(newCfg, presetPlayersToApply) => {
+        onBack={() => setViewStep("hub")}
+        onContinueToSettings={(newCfg, fmt: AuctionFormatType, title, presetPlayersToApply) => {
+          if (!activeAuctionId) {
+            setActiveAuctionId(createAuctionId());
+            setActiveCreatedAt(Date.now());
+          }
+          setActiveAuctionFormat(fmt);
+          setActiveAuctionTitle(title);
           updateConfig(newCfg);
           if (presetPlayersToApply && presetPlayersToApply.length > 0) {
             loadPresetPool(presetPlayersToApply);
@@ -251,6 +338,8 @@ export default function AuctionDashboard() {
         onClose={() => {
           if (userRole === "auctioneer") {
             setViewStep("stage");
+          } else {
+            setViewStep("hub");
           }
         }}
         allPlayers={state.allPlayers}
@@ -277,12 +366,19 @@ export default function AuctionDashboard() {
         onRemovePlayer={removePlayer}
         onLoadPreset={loadPresetPool}
         userRole={userRole}
+        onBack={() =>
+          setViewStep(userRole === "auctioneer" ? "auctioneer-format" : "hub")
+        }
         onBackToFormat={
           userRole === "auctioneer" ? () => setViewStep("auctioneer-format") : undefined
         }
         onStartAuction={
           userRole === "auctioneer"
             ? () => {
+                if (!activeAuctionId) {
+                  setActiveAuctionId(createAuctionId());
+                  setActiveCreatedAt(Date.now());
+                }
                 launchAuction();
                 setViewStep("stage");
               }
@@ -301,9 +397,14 @@ export default function AuctionDashboard() {
       <FinishScreen
         teams={state.teams}
         players={state.allPlayers}
-        onReset={reset}
+        onReset={() => {
+          reset();
+          setViewStep("hub");
+        }}
         onStartAcceleratedRound={startAcceleratedRound}
         userRole={userRole || "viewer"}
+        auctionTitle={activeAuctionTitle}
+        onBack={() => setViewStep("hub")}
       />
     );
   }
@@ -318,6 +419,14 @@ export default function AuctionDashboard() {
       {/* Top Header */}
       <header className={styles.header}>
         <div className={styles.headerLeft}>
+          <button
+            type="button"
+            className={styles.headerBackBtn}
+            onClick={() => setViewStep("hub")}
+            title="Back to Auction Hub"
+          >
+            <ArrowLeftIcon size={18} />
+          </button>
           <img src="/bidding-wars-logo.jpg" alt="BIDDING WARS" className={styles.headerLogo} />
           <div>
             <h1 className={styles.headerTitle}>BIDDING WARS</h1>

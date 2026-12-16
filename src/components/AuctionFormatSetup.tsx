@@ -8,7 +8,7 @@ import {
   getCustomPresets,
   saveCustomPreset,
 } from "@/data/presets";
-import { ArrowRightIcon, GavelIcon } from "@/components/Icons";
+import { ArrowRightIcon, ArrowLeftIcon, GavelIcon } from "@/components/Icons";
 import styles from "./AuctionFormatSetup.module.css";
 
 export type AuctionFormatType = "mega" | "mini" | "custom";
@@ -17,8 +17,11 @@ interface Props {
   currentConfig: AuctionConfig;
   allPlayers: AuctionPlayer[];
   isLiveStarted: boolean;
+  onBack: () => void;
   onContinueToSettings: (
     config: AuctionConfig,
+    format: AuctionFormatType,
+    auctionTitle: string,
     presetPlayersToApply?: AuctionPlayer[]
   ) => void;
   onResumeLive: () => void;
@@ -52,11 +55,13 @@ export default function AuctionFormatSetup({
   currentConfig,
   allPlayers,
   isLiveStarted,
+  onBack,
   onContinueToSettings,
   onResumeLive,
   onSwitchRole,
 }: Props) {
   const [format, setFormat] = useState<AuctionFormatType>("mega");
+  const [auctionTitle, setAuctionTitle] = useState<string>("");
 
   // Custom editable state (initialized from currentConfig)
   const [purseCr, setPurseCr] = useState<number>(currentConfig.initialPurseCr ?? 125);
@@ -134,23 +139,62 @@ export default function AuctionFormatSetup({
       }
     }
 
-    onContinueToSettings(selectedConfig, presetPlayersToApply);
+    const defaultTitle =
+      format === "mega"
+        ? "IPL Mega Auction"
+        : format === "mini"
+        ? "IPL Mini Auction"
+        : "Custom IPL Auction";
+    onContinueToSettings(
+      selectedConfig,
+      format,
+      auctionTitle.trim() || defaultTitle,
+      presetPlayersToApply
+    );
   };
 
   return (
     <div className={styles.page}>
       <div className={styles.container}>
         <div className={styles.topBar}>
-          <div>
-            <span className={styles.stepPill}>AUCTIONEER • STEP 1 OF 2</span>
-            <h1 className={styles.title}>CHOOSE AUCTION FORMAT</h1>
-            <p className={styles.subtitle}>
-              Select Mega, Mini, or Custom auction rules before reviewing overall settings.
-            </p>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
+            <button
+              type="button"
+              className={styles.backIconBtn}
+              onClick={onBack}
+              title="Back to Auction Hub"
+            >
+              <ArrowLeftIcon size={20} />
+            </button>
+            <div>
+              <span className={styles.stepPill}>AUCTIONEER • STEP 1 OF 2</span>
+              <h1 className={styles.title}>CHOOSE AUCTION FORMAT</h1>
+              <p className={styles.subtitle}>
+                Select Mega, Mini, or Custom auction rules before reviewing overall settings.
+              </p>
+            </div>
           </div>
           <button className={styles.switchBtn} onClick={onSwitchRole}>
             Switch Role
           </button>
+        </div>
+
+        {/* Optional Auction Title */}
+        <div className={styles.fieldGroup}>
+          <label className={styles.fieldLabel}>Auction Name (Optional)</label>
+          <input
+            type="text"
+            className={styles.fieldInput}
+            placeholder={
+              format === "mega"
+                ? "e.g. IPL Mega Auction 2026"
+                : format === "mini"
+                ? "e.g. IPL Mini Auction 2026"
+                : "e.g. Custom Championship Auction"
+            }
+            value={auctionTitle}
+            onChange={(e) => setAuctionTitle(e.target.value)}
+          />
         </div>
 
         {/* 3 Format Cards */}
