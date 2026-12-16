@@ -67,16 +67,17 @@ export default function RoleAuthModal({ isOpen, currentRole, onSelectRole, onClo
         )}
 
         <div className={styles.header}>
+          <div className={styles.brandBadge}>BIDDING WARS • ACCESS GATE</div>
           <div className={styles.shieldIconWrap}>
-            <ShieldIcon size={28} />
+            <ShieldIcon size={25} />
           </div>
           <h2 className={styles.title}>
-            {targetRole ? "ENTER SECURITY PIN" : "AUTHORIZATION LEVEL"}
+            {targetRole ? "ENTER SECURITY PIN" : "SELECT AUTHORIZATION"}
           </h2>
           <p className={styles.subtitle}>
             {targetRole
-              ? `Verification required to access ${targetRole.toUpperCase()} credentials.`
-              : "Select your role to access BIDDING WARS. Higher privileges require authentication PIN."}
+              ? `Verification required to access ${targetRole.toUpperCase()} controls.`
+              : "Choose your role to continue. Auctioneer and Manager require a security PIN."}
           </p>
         </div>
 

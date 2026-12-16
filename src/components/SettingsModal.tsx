@@ -41,12 +41,7 @@ import {
   EditIcon,
   UploadIcon,
 } from "@/components/Icons";
-import {
-  parseExcelToPlayers,
-  parseRetentionExcel,
-  ExcelParseResult,
-} from "@/utils/excelPresetParser";
-import type { RetentionBatchEntry } from "@/hooks/useAuction";
+import { parseExcelToPlayers, ExcelParseResult } from "@/utils/excelPresetParser";
 import styles from "./SettingsModal.module.css";
 
 interface Props {
@@ -67,7 +62,6 @@ interface Props {
     newType: "AUCTION" | "RTM" | "RETAINED"
   ) => void;
   onRetainPlayer?: (playerName: string, teamId: string, amountLakhs: number) => void;
-  onBulkRetainPlayers?: (entries: RetentionBatchEntry[]) => void;
   onReset: () => void;
   onFinish: () => void;
   onJumpToPlayer: (name: string) => void;
@@ -76,6 +70,10 @@ interface Props {
   onLoadPreset: (players: AuctionPlayer[]) => void;
   onUpdatePlayer?: (originalName: string, updatedPlayer: AuctionPlayer) => void;
   userRole?: "auctioneer" | "manager" | "viewer";
+  fullPage?: boolean;
+  onStartAuction?: () => void;
+  onBackToFormat?: () => void;
+  onSwitchRole?: () => void;
 }
 
 export default function SettingsModal({
@@ -91,7 +89,6 @@ export default function SettingsModal({
   onStartAcceleratedRound,
   onEditSoldPlayer,
   onRetainPlayer,
-  onBulkRetainPlayers,
   onReset,
   onFinish,
   onJumpToPlayer,
@@ -100,6 +97,10 @@ export default function SettingsModal({
   onLoadPreset,
   onUpdatePlayer,
   userRole = "auctioneer",
+  fullPage = false,
+  onStartAuction,
+  onBackToFormat,
+  onSwitchRole,
 }: Props) {
   // Tabs: 'pool' (Excel view), 'preAuction', 'presets', 'general'
   const [activeTab, setActiveTab] = useState<"pool" | "preAuction" | "presets" | "general">(() =>
@@ -262,9 +263,6 @@ export default function SettingsModal({
   const [retainPriceCr, setRetainPriceCr] = useState<number>(14.0);
   const [retainTeamId, setRetainTeamId] = useState<string>(teams[0]?.id || "CSK");
   const [retainFeedback, setRetainFeedback] = useState<string | null>(null);
-  const [retainExcelError, setRetainExcelError] = useState<string | null>(null);
-  const retentionExcelInputRef = React.useRef<HTMLInputElement>(null);
-  const noRetainPoolInputRef = React.useRef<HTMLInputElement>(null);
 
   const eligibleForRetention = useMemo(() => {
     if (!retainSearchQuery.trim()) return [];
@@ -304,89 +302,6 @@ export default function SettingsModal({
     }
     setSelectedRetainPlayer(null);
     setRetainSearchQuery("");
-  };
-
-  // Bulk Retain Players via Excel Upload
-  const handleRetentionExcelChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-
-    setRetainExcelError(null);
-    setRetainFeedback(null);
-
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      try {
-        const buffer = evt.target?.result;
-        if (!(buffer instanceof ArrayBuffer)) {
-          throw new Error("Unable to read the uploaded retention file.");
-        }
-        const parsed = parseRetentionExcel(buffer);
-        if (onBulkRetainPlayers) {
-          onBulkRetainPlayers(parsed.entries);
-        } else if (onRetainPlayer) {
-          parsed.entries.forEach((entry) => {
-            onRetainPlayer(entry.playerName, entry.teamId, entry.amountLakhs);
-          });
-        }
-
-        const teamCount = new Set(parsed.entries.map((entry) => entry.teamId)).size;
-        const totalCr = (
-          parsed.entries.reduce((sum, entry) => sum + entry.amountLakhs, 0) / 100
-        ).toFixed(2);
-        const warningNote =
-          parsed.warnings.length > 0
-            ? ` (${parsed.warnings.length} row note${parsed.warnings.length > 1 ? "s" : ""}: ${parsed.warnings[0]})`
-            : "";
-        setRetainFeedback(
-          `Retained ${parsed.entries.length} player${parsed.entries.length !== 1 ? "s" : ""} across ${teamCount} franchise${teamCount !== 1 ? "s" : ""} (₹${totalCr} Cr total) from "${file.name}"!${warningNote}`
-        );
-        setTimeout(() => setRetainFeedback(null), 6000);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : "Failed to parse retention Excel file.";
-        setRetainExcelError(msg);
-      }
-    };
-    reader.onerror = () => {
-      setRetainExcelError("Failed to read retention Excel file from computer.");
-    };
-    reader.readAsArrayBuffer(file);
-  };
-
-  // Upload Player Pool WITHOUT Retained Players (preserves existing retentions & prices)
-  const handleNoRetainPoolExcelChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-
-    setRetainExcelError(null);
-    setRetainFeedback(null);
-
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      try {
-        const buffer = evt.target?.result;
-        if (!(buffer instanceof ArrayBuffer)) {
-          throw new Error("Unable to read the uploaded player pool file.");
-        }
-        const parsed = parseExcelToPlayers(buffer);
-        onLoadPreset(parsed.players);
-
-        const retainedCount = allPlayers.filter((p) => p.status === "retained").length;
-        setRetainFeedback(
-          `Loaded ${parsed.players.length} auction pool players (${parsed.setsInOrder.length} sets) from "${file.name}". Preserved ${retainedCount} retained player${retainedCount !== 1 ? "s" : ""} & purse calculations!`
-        );
-        setTimeout(() => setRetainFeedback(null), 6000);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : "Failed to parse player pool Excel file.";
-        setRetainExcelError(msg);
-      }
-    };
-    reader.onerror = () => {
-      setRetainExcelError("Failed to read player pool Excel file from computer.");
-    };
-    reader.readAsArrayBuffer(file);
   };
 
   const soldPlayers = useMemo(
@@ -759,24 +674,55 @@ export default function SettingsModal({
   };
 
   return (
-    <div className={styles.overlay} onClick={onClose}>
-      <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
+    <div
+      className={fullPage ? styles.fullPageOverlay : styles.overlay}
+      onClick={fullPage ? undefined : onClose}
+    >
+      <div
+        className={fullPage ? styles.fullPageModal : styles.modal}
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Modal Header */}
         <div className={styles.header}>
           <div className={styles.headerLeft}>
             <SettingsIcon className={styles.gearIcon} size={22} />
             <div>
-              <h2 className={styles.title}>AUCTION SETTINGS &amp; CONTROLS</h2>
+              <h2 className={styles.title}>
+                {userRole === "manager"
+                  ? "MANAGER • GENERAL SETTINGS"
+                  : fullPage
+                  ? "OVERALL AUCTION SETTINGS"
+                  : "AUCTION SETTINGS & CONTROLS"}
+              </h2>
               <span className={styles.subtitle}>
-                Presets • Excel Player Pool • Quick Controls • Add Players
+                {userRole === "manager"
+                  ? "Theme • Accelerated Round • Unsold Reports • Sold Player Edits"
+                  : "Player Pool • Pre-Auction Rules • Presets & Excel • General Settings"}
               </span>
             </div>
           </div>
 
           <div className={styles.headerRight}>
-            <button className={styles.closeBtn} onClick={onClose} title="Close settings">
-              <CrossIcon size={14} />
-            </button>
+            {fullPage && onBackToFormat && userRole === "auctioneer" && (
+              <button type="button" className={styles.headerGhostBtn} onClick={onBackToFormat}>
+                ← Format Setup
+              </button>
+            )}
+            {fullPage && onSwitchRole && (
+              <button type="button" className={styles.headerGhostBtn} onClick={onSwitchRole}>
+                Switch Role
+              </button>
+            )}
+            {fullPage && onStartAuction && userRole === "auctioneer" && (
+              <button type="button" className={styles.launchAuctionBtn} onClick={onStartAuction}>
+                Launch Live Auction →
+              </button>
+            )}
+            {!fullPage && (
+              <button className={styles.closeBtn} onClick={onClose} title="Close settings">
+                <CrossIcon size={14} />
+              </button>
+            )}
           </div>
         </div>
 
@@ -1248,8 +1194,6 @@ export default function SettingsModal({
                             <option value={4}>4 Players</option>
                             <option value={5}>5 Players</option>
                             <option value={6}>6 Players</option>
-                            <option value={12}>12 Players</option>
-                            <option value={15}>15 Players</option>
                           </select>
                         </label>
                       )}
@@ -1369,70 +1313,13 @@ export default function SettingsModal({
               {preRetentionsEnabled && (
                 <div className={styles.retentionManagerCard}>
                   <div className={styles.retentionManagerHeader}>
-                    <div className={styles.retentionHeaderRow}>
-                      <div>
-                        <h4 className={styles.configGroupTitle}>Retain Player (Search &amp; Assign)</h4>
-                        <p className={styles.retentionDesc}>
-                          Search any player from the pool, specify their retained amount, or bulk upload retentions via Excel. Retained players appear directly in the Sold list marked as RETAINED and deduct purse accurately.
-                        </p>
-                      </div>
-                      <div className={styles.retentionActions}>
-                        <input
-                          ref={retentionExcelInputRef}
-                          type="file"
-                          accept=".xlsx,.xls,.csv"
-                          style={{ display: "none" }}
-                          onChange={handleRetentionExcelChange}
-                          disabled={isAuctionStarted}
-                        />
-                        <button
-                          type="button"
-                          className={`${styles.uploadExcelBtn} ${isAuctionStarted ? styles.btnDisabled : ""}`}
-                          onClick={() => !isAuctionStarted && retentionExcelInputRef.current?.click()}
-                          disabled={isAuctionStarted}
-                          title={
-                            isAuctionStarted
-                              ? "Retention Excel upload is disabled mid-auction"
-                              : "Upload an Excel (.xlsx / .xls / .csv) with Player Name, Team, and Retained Price"
-                          }
-                        >
-                          <UploadIcon size={14} style={{ marginRight: 6, verticalAlign: "middle" }} />
-                          Upload Retentions (Excel)
-                        </button>
-
-                        <input
-                          ref={noRetainPoolInputRef}
-                          type="file"
-                          accept=".xlsx,.xls,.csv"
-                          style={{ display: "none" }}
-                          onChange={handleNoRetainPoolExcelChange}
-                          disabled={isAuctionStarted}
-                        />
-                        <button
-                          type="button"
-                          className={`${styles.uploadPoolNoRetainBtn} ${isAuctionStarted ? styles.btnDisabled : ""}`}
-                          onClick={() => !isAuctionStarted && noRetainPoolInputRef.current?.click()}
-                          disabled={isAuctionStarted}
-                          title={
-                            isAuctionStarted
-                              ? "Pool upload is disabled mid-auction"
-                              : "Upload an auction player pool Excel without retained players (preserves existing retentions & prices)"
-                          }
-                        >
-                          <UploadIcon size={14} style={{ marginRight: 6, verticalAlign: "middle" }} />
-                          Upload Player Pool (No Retained)
-                        </button>
-                      </div>
-                    </div>
+                    <h4 className={styles.configGroupTitle}>Retain Player (Search &amp; Assign)</h4>
+                    <p className={styles.retentionDesc}>
+                      Search any player from the pool, specify their retained amount, and assign them to a franchise. Retained players appear directly in the Sold list marked as RETAINED and deduct purse accurately.
+                    </p>
                   </div>
 
                   {retainFeedback && <div className={styles.feedbackBanner}>{retainFeedback}</div>}
-                  {retainExcelError && (
-                    <div className={styles.errorBanner} style={{ marginBottom: 12 }}>
-                      <AlertTriangleIcon size={14} style={{ marginRight: 6, verticalAlign: "middle" }} />
-                      <span>{retainExcelError}</span>
-                    </div>
-                  )}
 
                   <div className={styles.retainForm}>
                     <div className={styles.retainSearchRow}>
@@ -1655,11 +1542,11 @@ export default function SettingsModal({
                   title={
                     isAuctionStarted
                       ? "Uploading Excel presets is disabled mid-auction"
-                      : "Upload a total player list Excel (.xlsx / .xls / .csv) file from your computer to convert into a preset"
+                      : "Upload an Excel (.xlsx / .xls / .csv) file from your computer to convert into a preset"
                   }
                 >
                   <UploadIcon size={14} style={{ marginRight: 6, verticalAlign: "middle" }} />
-                  Upload Total Player List (Excel)
+                  Upload Excel from Computer
                 </button>
 
                 {activePreset.category === "custom" && (

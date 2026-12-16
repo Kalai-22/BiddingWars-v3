@@ -12,6 +12,7 @@ import PlayerSearchBar from "@/components/PlayerSearchBar";
 import UndoSellButton from "@/components/UndoSellButton";
 import SettingsModal from "@/components/SettingsModal";
 import RoleAuthModal, { UserRole } from "@/components/RoleAuthModal";
+import AuctionFormatSetup from "@/components/AuctionFormatSetup";
 import { SettingsIcon, GavelIcon, EyeIcon } from "@/components/Icons";
 import { AuctionPlayer } from "@/data/players";
 import { Team } from "@/data/teams";
@@ -41,33 +42,43 @@ export default function AuctionDashboard() {
     startAcceleratedRound,
     editSoldPlayer,
     retainPlayer,
-    bulkRetainPlayers,
     updatePlayer,
+    launchAuction,
   } = useAuction();
 
   const [selectedTeamModal, setSelectedTeamModal] = useState<Team | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [userRole, setUserRole] = useState<UserRole | null>(null);
-  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(true);
+  const [viewStep, setViewStep] = useState<
+    | "auth"
+    | "auctioneer-format"
+    | "auctioneer-settings"
+    | "manager-settings"
+    | "viewer-waiting"
+    | "stage"
+  >("auth");
   const [lastSale, setLastSale] = useState<{
     player: AuctionPlayer;
     team: Team | null;
     saleKey: string;
   } | null>(null);
 
-  useEffect(() => {
-    const saved = localStorage.getItem("ipl_auction_auth_role") as UserRole | null;
-    if (saved && (saved === "auctioneer" || saved === "manager" || saved === "viewer")) {
-      setUserRole(saved);
-    } else {
-      setIsAuthModalOpen(true);
-    }
-  }, []);
+  const isLiveAuctionActive = Boolean(
+    state.isLiveStarted ||
+      state.allPlayers.some((p) => p.status === "sold" || p.status === "unsold")
+  );
 
   const handleSelectRole = (role: UserRole) => {
     setUserRole(role);
-    localStorage.setItem("ipl_auction_auth_role", role);
     setIsAuthModalOpen(false);
+    if (role === "viewer") {
+      setViewStep(isLiveAuctionActive ? "stage" : "viewer-waiting");
+    } else if (role === "manager") {
+      setViewStep("manager-settings");
+    } else {
+      setViewStep("auctioneer-format");
+    }
   };
 
   // When a player is sold, record the sale to show the 10s floating undo button
@@ -156,6 +167,135 @@ export default function AuctionDashboard() {
     );
   }
 
+  if (viewStep === "auth" || userRole === null) {
+    return (
+      <RoleAuthModal
+        isOpen={true}
+        currentRole={userRole}
+        onSelectRole={handleSelectRole}
+        onClose={userRole ? () => setIsAuthModalOpen(false) : undefined}
+      />
+    );
+  }
+
+  if (viewStep === "viewer-waiting") {
+    return (
+      <div className={styles.waitingPage}>
+        <div className={styles.waitingCard}>
+          <div className={styles.waitingBadge}>VIEWER • SPECTATOR GATE</div>
+          <div className={styles.waitingIconWrap}>
+            <EyeIcon size={28} />
+          </div>
+          <h1 className={styles.waitingTitle}>NO LIVE AUCTION STARTED YET</h1>
+          <p className={styles.waitingDesc}>
+            Viewers can enter the live auction floor only after the Auctioneer configures and launches an auction.
+          </p>
+          <div className={styles.waitingActions}>
+            <button
+              type="button"
+              className={styles.waitingSecondaryBtn}
+              onClick={() => {
+                setViewStep("auth");
+                setIsAuthModalOpen(true);
+              }}
+            >
+              Back to Authorization
+            </button>
+            <button
+              type="button"
+              className={styles.waitingPrimaryBtn}
+              onClick={() => {
+                if (isLiveAuctionActive) {
+                  setViewStep("stage");
+                }
+              }}
+            >
+              Check Live Status
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (viewStep === "auctioneer-format") {
+    return (
+      <AuctionFormatSetup
+        currentConfig={state.config}
+        allPlayers={state.allPlayers}
+        isLiveStarted={isLiveAuctionActive}
+        onContinueToSettings={(newCfg, presetPlayersToApply) => {
+          updateConfig(newCfg);
+          if (presetPlayersToApply && presetPlayersToApply.length > 0) {
+            loadPresetPool(presetPlayersToApply);
+          }
+          setViewStep("auctioneer-settings");
+        }}
+        onResumeLive={() => {
+          launchAuction();
+          setViewStep("stage");
+        }}
+        onSwitchRole={() => {
+          setViewStep("auth");
+          setIsAuthModalOpen(true);
+        }}
+      />
+    );
+  }
+
+  if (viewStep === "auctioneer-settings" || viewStep === "manager-settings") {
+    return (
+      <SettingsModal
+        isOpen={true}
+        fullPage={true}
+        onClose={() => {
+          if (userRole === "auctioneer") {
+            setViewStep("stage");
+          }
+        }}
+        allPlayers={state.allPlayers}
+        auctionPool={state.auctionPool}
+        teams={state.teams}
+        config={state.config}
+        retentions={state.retentions}
+        isAuctionStarted={state.allPlayers.some((p) => p.status === "sold")}
+        onUpdateConfig={updateConfig}
+        onStartAcceleratedRound={() => {
+          startAcceleratedRound();
+          if (userRole === "auctioneer") setViewStep("stage");
+        }}
+        onEditSoldPlayer={editSoldPlayer}
+        onRetainPlayer={retainPlayer}
+        onUpdatePlayer={updatePlayer}
+        onReset={reset}
+        onFinish={finish}
+        onJumpToPlayer={(name) => {
+          jumpToPlayer(name);
+          if (userRole === "auctioneer") setViewStep("stage");
+        }}
+        onAddPlayer={addPlayer}
+        onRemovePlayer={removePlayer}
+        onLoadPreset={loadPresetPool}
+        userRole={userRole}
+        onBackToFormat={
+          userRole === "auctioneer" ? () => setViewStep("auctioneer-format") : undefined
+        }
+        onStartAuction={
+          userRole === "auctioneer"
+            ? () => {
+                launchAuction();
+                setViewStep("stage");
+              }
+            : undefined
+        }
+        onSwitchRole={() => {
+          setViewStep("auth");
+          setIsAuthModalOpen(true);
+        }}
+      />
+    );
+  }
+
   if (state.phase === "finished") {
     return (
       <FinishScreen
@@ -231,7 +371,9 @@ export default function AuctionDashboard() {
 
           <button
             className={styles.switchRoleBtn}
-            onClick={() => setIsAuthModalOpen(true)}
+            onClick={() => {
+              setIsAuthModalOpen(true);
+            }}
             title="Switch Authorization Level (Auctioneer / Manager / Viewer)"
           >
             Switch Role
@@ -342,7 +484,6 @@ export default function AuctionDashboard() {
         onStartAcceleratedRound={startAcceleratedRound}
         onEditSoldPlayer={editSoldPlayer}
         onRetainPlayer={retainPlayer}
-        onBulkRetainPlayers={bulkRetainPlayers}
         onUpdatePlayer={updatePlayer}
         onReset={reset}
         onFinish={finish}

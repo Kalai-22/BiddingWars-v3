@@ -1,8 +1,4 @@
 import { PLAYERS, AuctionPlayer, BID_STEPS, sortPlayersBySetOrder } from "@/data/players";
-import {
-  DEFAULT_RETAINED_PLAYERS,
-  DEFAULT_AUCTION_POOL_PLAYERS,
-} from "@/data/defaultRetentionAuctionData";
 import { Team, buildTeams, SoldEntry } from "@/data/teams";
 import { useCallback, useReducer, useEffect, useState } from "react";
 
@@ -61,10 +57,12 @@ export interface AuctionState {
   lastSoldTeam: Team | null;
   retentions: TeamRetentionSelection;
   soldHistory?: SoldHistoryItem[];
+  isLiveStarted?: boolean;
 }
 
 type Action =
   | { type: "START_SETUP"; config: AuctionConfig }
+  | { type: "LAUNCH_AUCTION" }
   | { type: "CONFIRM_RETENTIONS"; retentions: TeamRetentionSelection; updatedPlayers?: AuctionPlayer[] }
   | { type: "RAISE_BID"; teamId: string; amount: number; isAbsolute?: boolean }
   | { type: "SELL"; isRtm?: boolean }
@@ -94,15 +92,6 @@ type Action =
       amountLakhs: number;
     }
   | {
-      type: "BULK_RETAIN_PLAYERS";
-      entries: {
-        playerName: string;
-        teamId: string;
-        amountLakhs: number;
-        fallbackPlayer?: AuctionPlayer;
-      }[];
-    }
-  | {
       type: "UPDATE_PLAYER";
       originalName: string;
       player: AuctionPlayer;
@@ -114,7 +103,7 @@ export const DEFAULT_CONFIG: AuctionConfig = {
   minSquad: 18,
   maxOverseas: 8,
   retentionsEnabled: true,
-  maxRetentions: 12,
+  maxRetentions: 3,
   rtmEnabled: true,
   maxRtm: 2,
 };
@@ -138,31 +127,22 @@ export function getTeamMaxRtm(team: Team, config: AuctionConfig): number {
   return baseRtm + unusedRetentions;
 }
 
-// Default initial retentions from Excel 1
-export const DEFAULT_RETENTIONS: TeamRetentionSelection = DEFAULT_RETAINED_PLAYERS.reduce(
-  (acc, p) => {
-    if (p.soldTo) {
-      if (!acc[p.soldTo]) acc[p.soldTo] = [];
-      acc[p.soldTo].push(p.name);
-    }
-    return acc;
-  },
-  {} as TeamRetentionSelection
-);
+// Default initial retentions: empty by default so all 269 players enter live auction
+export const DEFAULT_RETENTIONS: TeamRetentionSelection = {};
 
 export function initAuctionData(
   config: AuctionConfig = DEFAULT_CONFIG,
   customRetentions?: TeamRetentionSelection
 ) {
   const baseTeams = buildTeams(config.initialPurseCr);
+  const retMap = customRetentions || {};
 
   if (!config.retentionsEnabled) {
-    const all = [...DEFAULT_RETAINED_PLAYERS, ...DEFAULT_AUCTION_POOL_PLAYERS].map((p) => ({
+    const all = PLAYERS.map((p) => ({
       ...p,
       status: "pending" as const,
       soldTo: undefined,
       soldFor: undefined,
-      isRtm: false,
     }));
     return {
       teams: baseTeams,
@@ -171,44 +151,6 @@ export function initAuctionData(
       retentions: {},
     };
   }
-
-  // Default startup / reset: use exact retained players (Excel 1) with their exact Retention Price (₹ Cr)
-  // and exact auction pool (Excel 2)
-  if (!customRetentions) {
-    const updatedTeams = baseTeams.map((team) => {
-      const retainedForTeam = DEFAULT_RETAINED_PLAYERS.filter((p) => p.soldTo === team.id);
-      const deductionLakhs = retainedForTeam.reduce((sum, p) => sum + (p.soldFor || 0), 0);
-      const retainedSquadEntries: SoldEntry[] = retainedForTeam.map((p) => ({
-        playerName: p.name,
-        amount: p.soldFor || 0,
-        role: p.role,
-        overseas: p.overseas,
-        isRetained: true,
-      }));
-      const overseasCount = retainedForTeam.filter((p) => p.overseas).length;
-
-      return {
-        ...team,
-        purse: Math.max(0, team.initialPurse - deductionLakhs),
-        squad: retainedSquadEntries,
-        overseas: overseasCount,
-        rtmUsed: 0,
-      };
-    });
-
-    const retainedClone = DEFAULT_RETAINED_PLAYERS.map((p) => ({ ...p }));
-    const poolClone = DEFAULT_AUCTION_POOL_PLAYERS.map((p) => ({ ...p }));
-    const all = [...retainedClone, ...poolClone];
-
-    return {
-      teams: updatedTeams,
-      allPlayers: all,
-      auctionPool: poolClone,
-      retentions: DEFAULT_RETENTIONS,
-    };
-  }
-
-  const retMap = customRetentions;
 
   // Filter retentions to maxRetentions limit
   const cappedRetMap: TeamRetentionSelection = {};
@@ -289,138 +231,7 @@ export function createInitialState(): AuctionState {
     lastSoldTeam: null,
     retentions: init.retentions,
     soldHistory: [],
-  };
-}
-
-export interface RetentionBatchEntry {
-  playerName: string;
-  teamId: string;
-  amountLakhs: number;
-  fallbackPlayer?: AuctionPlayer;
-}
-
-function applyRetentionBatch(state: AuctionState, entries: RetentionBatchEntry[]): AuctionState {
-  if (!entries || entries.length === 0) return state;
-
-  let updatedAll = [...state.allPlayers];
-  const updatedRetMap: TeamRetentionSelection = {};
-  for (const [tId, list] of Object.entries(state.retentions || {})) {
-    updatedRetMap[tId] = [...list];
-  }
-  const squadByTeam = new Map<string, SoldEntry[]>();
-  const rtmUsedByTeam = new Map<string, number>();
-  state.teams.forEach((t) => {
-    squadByTeam.set(t.id, [...t.squad]);
-    rtmUsedByTeam.set(t.id, t.rtmUsed || 0);
-  });
-
-  const removedHistoryNames = new Set<string>();
-
-  for (const entry of entries) {
-    const trimmedName = entry.playerName.trim();
-    if (!trimmedName) continue;
-    const lowerName = trimmedName.toLowerCase();
-
-    const existingIdx = updatedAll.findIndex((p) => p.name.trim().toLowerCase() === lowerName);
-    const existing = existingIdx !== -1 ? updatedAll[existingIdx] : undefined;
-    if (!existing && !entry.fallbackPlayer) continue;
-
-    const canonicalName = existing ? existing.name : entry.fallbackPlayer!.name;
-    const canonicalLower = canonicalName.toLowerCase();
-    removedHistoryNames.add(canonicalLower);
-
-    // Clean up any previous retention/sale for this player across all teams & retentions map
-    Object.keys(updatedRetMap).forEach((tId) => {
-      updatedRetMap[tId] = (updatedRetMap[tId] || []).filter(
-        (n) => n.trim().toLowerCase() !== canonicalLower
-      );
-    });
-
-    state.teams.forEach((t) => {
-      const prevSquad = squadByTeam.get(t.id) || [];
-      const hadRtmEntry = prevSquad.some(
-        (s) => s.playerName.trim().toLowerCase() === canonicalLower && s.isRtm
-      );
-      if (hadRtmEntry) {
-        rtmUsedByTeam.set(t.id, Math.max(0, (rtmUsedByTeam.get(t.id) || 0) - 1));
-      }
-      squadByTeam.set(
-        t.id,
-        prevSquad.filter((s) => s.playerName.trim().toLowerCase() !== canonicalLower)
-      );
-    });
-
-    const basePlayer: AuctionPlayer = existing || entry.fallbackPlayer!;
-    const updatedPlayer: AuctionPlayer = {
-      ...basePlayer,
-      name: canonicalName,
-      status: "retained",
-      soldTo: entry.teamId,
-      soldFor: entry.amountLakhs,
-      isRtm: false,
-    };
-
-    if (existingIdx !== -1) {
-      updatedAll[existingIdx] = updatedPlayer;
-    } else {
-      updatedAll = [updatedPlayer, ...updatedAll];
-    }
-
-    if (!updatedRetMap[entry.teamId]) {
-      updatedRetMap[entry.teamId] = [];
-    }
-    if (!updatedRetMap[entry.teamId].some((n) => n.trim().toLowerCase() === canonicalLower)) {
-      updatedRetMap[entry.teamId].push(canonicalName);
-    }
-
-    const targetSquad = squadByTeam.get(entry.teamId);
-    if (targetSquad) {
-      targetSquad.push({
-        playerName: canonicalName,
-        amount: entry.amountLakhs,
-        role: updatedPlayer.role,
-        overseas: updatedPlayer.overseas,
-        isRetained: true,
-      });
-    }
-  }
-
-  // Recalculate every team's purse & overseas count cleanly from squad
-  const updatedTeams = state.teams.map((t) => {
-    const squad = squadByTeam.get(t.id) || t.squad;
-    const totalSpent = squad.reduce((sum, s) => sum + s.amount, 0);
-    const overseasCount = squad.filter((s) => s.overseas).length;
-    return {
-      ...t,
-      purse: Math.max(0, t.initialPurse - totalSpent),
-      squad,
-      overseas: overseasCount,
-      rtmUsed: rtmUsedByTeam.get(t.id) ?? t.rtmUsed ?? 0,
-    };
-  });
-
-  const updatedPool = updatedAll.filter((p) => p.status !== "retained");
-  const prevCurrentName = state.auctionPool[state.currentIdx]?.name;
-  let newIdx = prevCurrentName
-    ? updatedPool.findIndex((p) => p.name === prevCurrentName)
-    : -1;
-  if (newIdx === -1) {
-    newIdx = updatedPool.length > 0 ? Math.min(state.currentIdx, updatedPool.length - 1) : 0;
-  }
-  const currentChanged = updatedPool[newIdx]?.name !== prevCurrentName;
-
-  return {
-    ...state,
-    allPlayers: updatedAll,
-    auctionPool: updatedPool,
-    currentIdx: newIdx,
-    currentBid: currentChanged ? updatedPool[newIdx]?.basePrice ?? 20 : state.currentBid,
-    leadingTeam: currentChanged ? null : state.leadingTeam,
-    teams: updatedTeams,
-    retentions: updatedRetMap,
-    soldHistory: (state.soldHistory || []).filter(
-      (h) => !removedHistoryNames.has(h.playerName.trim().toLowerCase())
-    ),
+    isLiveStarted: false,
   };
 }
 
@@ -447,6 +258,12 @@ function reducer(state: AuctionState, action: Action): AuctionState {
         soldHistory: mergedHistory,
       };
     }
+
+    case "LAUNCH_AUCTION":
+      return {
+        ...state,
+        isLiveStarted: true,
+      };
 
     case "START_SETUP":
       return {
@@ -713,71 +530,23 @@ function reducer(state: AuctionState, action: Action): AuctionState {
     case "LOAD_PRESET_POOL": {
       const incoming = action.players;
       const retMap = state.retentions || {};
+      const retainedPlayerNames = new Set(Object.values(retMap).flat());
 
-      // Preserve existing retained players (including their soldTo and soldFor)
-      const existingRetainedByLower = new Map<string, AuctionPlayer>();
-      state.allPlayers.forEach((p) => {
-        if (p.status === "retained") {
-          existingRetainedByLower.set(p.name.trim().toLowerCase(), p);
-        }
-      });
-
-      const retainedNamesLower = new Set<string>(existingRetainedByLower.keys());
-      Object.values(retMap).flat().forEach((name) => {
-        retainedNamesLower.add(name.trim().toLowerCase());
-      });
-
-      const seenIncomingLower = new Set<string>();
-      const mappedIncoming: AuctionPlayer[] = incoming.map((p) => {
-        const lower = p.name.trim().toLowerCase();
-        seenIncomingLower.add(lower);
-        const prevRetained = existingRetainedByLower.get(lower);
-
-        if (prevRetained) {
-          return {
-            ...p,
-            name: prevRetained.name,
-            status: "retained" as const,
-            soldTo: prevRetained.soldTo,
-            soldFor: prevRetained.soldFor,
-            isRtm: false,
-          };
-        }
-
-        if (retainedNamesLower.has(lower)) {
-          const teamId = Object.keys(retMap).find((tId) =>
-            (retMap[tId] || []).some((n) => n.trim().toLowerCase() === lower)
-          );
-          const teamEntry = state.teams
-            .find((t) => t.id === teamId)
-            ?.squad.find((s) => s.playerName.trim().toLowerCase() === lower);
+      const updatedAll = incoming.map((p) => {
+        if (retainedPlayerNames.has(p.name)) {
+          const teamId = Object.keys(retMap).find((tId) => (retMap[tId] || []).includes(p.name));
           return {
             ...p,
             status: "retained" as const,
             soldTo: teamId,
-            soldFor: teamEntry?.amount ?? p.soldFor,
-            isRtm: false,
           };
         }
-
         return {
           ...p,
           status: "pending" as const,
-          soldTo: undefined,
-          soldFor: undefined,
-          isRtm: false,
         };
       });
 
-      // Keep any retained players not included in the uploaded list (e.g. when uploading a pool without retained players)
-      const missingRetained: AuctionPlayer[] = [];
-      existingRetainedByLower.forEach((retPlayer, lower) => {
-        if (!seenIncomingLower.has(lower)) {
-          missingRetained.push(retPlayer);
-        }
-      });
-
-      const updatedAll = [...missingRetained, ...mappedIncoming];
       const pool = updatedAll.filter((p) => p.status !== "retained");
 
       return {
@@ -826,7 +595,7 @@ function reducer(state: AuctionState, action: Action): AuctionState {
         updatedRetMap = state.retentions || {};
         updatedTeams = state.teams.map((t) => {
           const newInitial = newConfig.initialPurseCr * 100;
-          const currentSpent = t.squad.reduce((acc, s) => acc + s.amount, 0);
+          const currentSpent = t.initialPurse - t.purse;
           return {
             ...t,
             initialPurse: newInitial,
@@ -837,7 +606,7 @@ function reducer(state: AuctionState, action: Action): AuctionState {
         // Just purse or squad limits changed
         updatedTeams = state.teams.map((t) => {
           const newInitial = newConfig.initialPurseCr * 100;
-          const currentSpent = t.squad.reduce((acc, s) => acc + s.amount, 0);
+          const currentSpent = t.initialPurse - t.purse;
           return {
             ...t,
             initialPurse: newInitial,
@@ -1025,11 +794,53 @@ function reducer(state: AuctionState, action: Action): AuctionState {
 
     case "RETAIN_PLAYER": {
       const { playerName, teamId, amountLakhs } = action;
-      return applyRetentionBatch(state, [{ playerName, teamId, amountLakhs }]);
-    }
+      const player = state.allPlayers.find((p) => p.name === playerName);
+      if (!player) return state;
 
-    case "BULK_RETAIN_PLAYERS": {
-      return applyRetentionBatch(state, action.entries);
+      const updatedPlayer: AuctionPlayer = {
+        ...player,
+        status: "retained",
+        soldTo: teamId,
+        soldFor: amountLakhs,
+        isRtm: false,
+      };
+
+      const updatedAll = state.allPlayers.map((p) => (p.name === playerName ? updatedPlayer : p));
+      const updatedPool = state.auctionPool.filter((p) => p.name !== playerName);
+
+      // Update retentions map
+      const currentTeamRet = state.retentions[teamId] || [];
+      const updatedRetMap = {
+        ...state.retentions,
+        [teamId]: [...currentTeamRet.filter((n) => n !== playerName), playerName],
+      };
+
+      // Update teams
+      const updatedTeams = state.teams.map((t) => {
+        if (t.id !== teamId) return t;
+        const newEntry: SoldEntry = {
+          playerName: player.name,
+          amount: amountLakhs,
+          role: player.role,
+          overseas: player.overseas,
+          isRetained: true,
+        };
+        return {
+          ...t,
+          purse: Math.max(0, t.purse - amountLakhs),
+          squad: [...t.squad, newEntry],
+          overseas: t.overseas + (player.overseas ? 1 : 0),
+        };
+      });
+
+      return {
+        ...state,
+        allPlayers: updatedAll,
+        auctionPool: updatedPool,
+        teams: updatedTeams,
+        retentions: updatedRetMap,
+        soldHistory: (state.soldHistory || []).filter((h) => h.playerName !== playerName),
+      };
     }
 
     case "UPDATE_PLAYER": {
@@ -1122,7 +933,7 @@ function reducer(state: AuctionState, action: Action): AuctionState {
   }
 }
 
-const SAVE_KEY = "ipl_auction_v6";
+const SAVE_KEY = "ipl_auction_v4";
 
 export function useAuction() {
   const [state, dispatch] = useReducer(reducer, undefined, createInitialState);
@@ -1154,6 +965,7 @@ export function useAuction() {
   }, [state, isClientLoaded]);
 
   const startSetup = useCallback((cfg: AuctionConfig) => dispatch({ type: "START_SETUP", config: cfg }), []);
+  const launchAuction = useCallback(() => dispatch({ type: "LAUNCH_AUCTION" }), []);
   const confirmRetentions = useCallback(
     (retentions: TeamRetentionSelection, updatedPlayers?: AuctionPlayer[]) =>
       dispatch({ type: "CONFIRM_RETENTIONS", retentions, updatedPlayers }),
@@ -1211,11 +1023,6 @@ export function useAuction() {
       dispatch({ type: "RETAIN_PLAYER", playerName, teamId, amountLakhs }),
     []
   );
-  const bulkRetainPlayers = useCallback(
-    (entries: RetentionBatchEntry[]) =>
-      dispatch({ type: "BULK_RETAIN_PLAYERS", entries }),
-    []
-  );
   const updatePlayer = useCallback(
     (originalName: string, player: AuctionPlayer) =>
       dispatch({ type: "UPDATE_PLAYER", originalName, player }),
@@ -1243,6 +1050,7 @@ export function useAuction() {
     hasSaved,
     isClientLoaded,
     startSetup,
+    launchAuction,
     confirmRetentions,
     raiseBid,
     sell,
@@ -1259,7 +1067,6 @@ export function useAuction() {
     startAcceleratedRound,
     editSoldPlayer,
     retainPlayer,
-    bulkRetainPlayers,
     updatePlayer,
   };
 }
