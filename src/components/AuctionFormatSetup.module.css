@@ -47,9 +47,10 @@
 }
 
 .title {
-  font-family: 'Bebas Neue', sans-serif;
-  font-size: 2rem;
-  letter-spacing: 0.06em;
+  font-family: 'Plus Jakarta Sans', 'Outfit', sans-serif;
+  font-size: 1.55rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
   margin: 0 0 4px 0;
   background: linear-gradient(135deg, #ffffff 0%, #e9d5ff 60%, #a855f7 100%);
   -webkit-background-clip: text;
@@ -175,10 +176,12 @@
 }
 
 .formatTitle {
-  font-family: 'Bebas Neue', sans-serif;
-  font-size: 1.45rem;
-  letter-spacing: 0.05em;
+  font-family: 'Plus Jakarta Sans', 'Outfit', sans-serif;
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
   color: #f8fafc;
+  white-space: nowrap;
 }
 
 .formatBadge {

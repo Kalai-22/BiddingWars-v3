@@ -87,11 +87,12 @@
 }
 
 .title {
-  font-family: 'Bebas Neue', sans-serif;
-  font-size: 1.55rem;
-  letter-spacing: 0.05em;
+  font-family: 'Plus Jakarta Sans', 'Outfit', sans-serif;
+  font-size: 1.32rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
   margin: 0;
-  line-height: 1.1;
+  line-height: 1.15;
   background: var(--header-title);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;

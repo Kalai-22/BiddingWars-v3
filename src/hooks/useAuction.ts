@@ -92,6 +92,10 @@ type Action =
       amountLakhs: number;
     }
   | {
+      type: "BULK_RETAIN_PLAYERS";
+      entries: { playerName: string; teamId: string; amountLakhs: number }[];
+    }
+  | {
       type: "UPDATE_PLAYER";
       originalName: string;
       player: AuctionPlayer;
@@ -843,6 +847,95 @@ function reducer(state: AuctionState, action: Action): AuctionState {
       };
     }
 
+    case "BULK_RETAIN_PLAYERS": {
+      const { entries } = action;
+      if (!entries.length) return state;
+
+      // Map canonical lowercase name -> entry
+      const byLowerName = new Map<string, { playerName: string; teamId: string; amountLakhs: number }>();
+      entries.forEach((e) => {
+        byLowerName.set(e.playerName.trim().toLowerCase(), e);
+      });
+
+      const retainedNamesSet = new Set<string>();
+      const updatedRetMap: TeamRetentionSelection = { ...state.retentions };
+      const teamAdditions = new Map<string, { entry: SoldEntry; amountLakhs: number; isOverseas: boolean }[]>();
+
+      const updatedAll = state.allPlayers.map((p) => {
+        const match = byLowerName.get(p.name.trim().toLowerCase());
+        if (!match) return p;
+
+        // Skip if already sold/retained
+        if (p.status === "sold" || p.status === "retained") return p;
+
+        // Respect maxRetentions limit if retentions are enabled
+        const existingTeamRet = updatedRetMap[match.teamId] || [];
+        const pendingAddsForTeam = teamAdditions.get(match.teamId) || [];
+        if (
+          state.config.retentionsEnabled &&
+          state.config.maxRetentions > 0 &&
+          existingTeamRet.length + pendingAddsForTeam.length >= state.config.maxRetentions
+        ) {
+          return p;
+        }
+
+        retainedNamesSet.add(p.name);
+        updatedRetMap[match.teamId] = [
+          ...existingTeamRet.filter((n) => n !== p.name),
+          p.name,
+        ];
+
+        const soldEntry: SoldEntry = {
+          playerName: p.name,
+          amount: match.amountLakhs,
+          role: p.role,
+          overseas: p.overseas,
+          isRetained: true,
+        };
+        pendingAddsForTeam.push({
+          entry: soldEntry,
+          amountLakhs: match.amountLakhs,
+          isOverseas: p.overseas,
+        });
+        teamAdditions.set(match.teamId, pendingAddsForTeam);
+
+        return {
+          ...p,
+          status: "retained" as const,
+          soldTo: match.teamId,
+          soldFor: match.amountLakhs,
+          isRtm: false,
+        };
+      });
+
+      const updatedPool = state.auctionPool.filter((p) => !retainedNamesSet.has(p.name));
+      const newIdx = Math.min(state.currentIdx, Math.max(0, updatedPool.length - 1));
+
+      const updatedTeams = state.teams.map((t) => {
+        const adds = teamAdditions.get(t.id);
+        if (!adds || adds.length === 0) return t;
+        const totalCost = adds.reduce((acc, a) => acc + a.amountLakhs, 0);
+        const addedOverseas = adds.filter((a) => a.isOverseas).length;
+        return {
+          ...t,
+          purse: Math.max(0, t.purse - totalCost),
+          squad: [...t.squad, ...adds.map((a) => a.entry)],
+          overseas: t.overseas + addedOverseas,
+        };
+      });
+
+      return {
+        ...state,
+        allPlayers: updatedAll,
+        auctionPool: updatedPool,
+        currentIdx: newIdx,
+        currentBid: updatedPool[newIdx]?.basePrice ?? 20,
+        teams: updatedTeams,
+        retentions: updatedRetMap,
+        soldHistory: (state.soldHistory || []).filter((h) => !retainedNamesSet.has(h.playerName)),
+      };
+    }
+
     case "UPDATE_PLAYER": {
       const { originalName, player: updated } = action;
 
@@ -1024,6 +1117,11 @@ export function useAuction() {
       dispatch({ type: "RETAIN_PLAYER", playerName, teamId, amountLakhs }),
     []
   );
+  const bulkRetainPlayers = useCallback(
+    (entries: { playerName: string; teamId: string; amountLakhs: number }[]) =>
+      dispatch({ type: "BULK_RETAIN_PLAYERS", entries }),
+    []
+  );
   const updatePlayer = useCallback(
     (originalName: string, player: AuctionPlayer) =>
       dispatch({ type: "UPDATE_PLAYER", originalName, player }),
@@ -1069,6 +1167,7 @@ export function useAuction() {
     startAcceleratedRound,
     editSoldPlayer,
     retainPlayer,
+    bulkRetainPlayers,
     updatePlayer,
   };
 }

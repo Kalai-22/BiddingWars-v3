@@ -93,8 +93,9 @@ export default function AuctionFormatSetup({
   const [maxSquad, setMaxSquad] = useState<number>(megaConfig.maxSquad);
   const [minSquad, setMinSquad] = useState<number>(megaConfig.minSquad);
   const [maxOverseas, setMaxOverseas] = useState<number>(megaConfig.maxOverseas);
-  const [retentionsEnabled, setRetentionsEnabled] = useState<boolean>(megaConfig.retentionsEnabled);
-  const [maxRetentions, setMaxRetentions] = useState<number>(megaConfig.maxRetentions);
+  const [retentionsStr, setRetentionsStr] = useState<string>(
+    megaConfig.retentionsEnabled ? String(megaConfig.maxRetentions) : "0"
+  );
   const [rtmMode, setRtmMode] = useState<string>(
     megaConfig.rtmEnabled ? String(megaConfig.maxRtm) : "none"
   );
@@ -119,21 +120,21 @@ export default function AuctionFormatSetup({
     setMaxSquad(cfg.maxSquad);
     setMinSquad(cfg.minSquad);
     setMaxOverseas(cfg.maxOverseas);
-    setRetentionsEnabled(cfg.retentionsEnabled);
-    setMaxRetentions(cfg.maxRetentions);
+    setRetentionsStr(cfg.retentionsEnabled && cfg.maxRetentions > 0 ? String(cfg.maxRetentions) : "0");
     setRtmMode(cfg.rtmEnabled ? String(cfg.maxRtm) : "none");
   };
 
   const buildConfigFromDraft = (): AuctionConfig => {
     const validMax = Math.max(11, Number(maxSquad) || 25);
     const validMin = Math.max(11, Math.min(Number(minSquad) || 18, validMax));
+    const parsedRet = Math.max(0, parseInt(retentionsStr, 10) || 0);
     return {
       initialPurseCr: Math.max(10, Number(purseCr) || 125),
       maxSquad: validMax,
       minSquad: validMin,
       maxOverseas: Math.max(0, Number(maxOverseas) || 8),
-      retentionsEnabled,
-      maxRetentions: retentionsEnabled ? Math.max(0, Number(maxRetentions) || 0) : 0,
+      retentionsEnabled: parsedRet > 0,
+      maxRetentions: parsedRet,
       rtmEnabled: rtmMode !== "none",
       maxRtm: rtmMode === "none" ? 0 : Math.max(0, parseInt(rtmMode, 10) || 0),
     };
@@ -458,26 +459,16 @@ export default function AuctionFormatSetup({
                 />
               </div>
               <div className={styles.fieldGroup}>
-                <label className={styles.fieldLabel}>Retentions</label>
-                <select
-                  className={styles.fieldSelect}
-                  value={retentionsEnabled ? String(maxRetentions) : "off"}
-                  onChange={(e) => {
-                    if (e.target.value === "off") {
-                      setRetentionsEnabled(false);
-                      setMaxRetentions(0);
-                    } else {
-                      setRetentionsEnabled(true);
-                      setMaxRetentions(Number(e.target.value));
-                    }
-                  }}
-                >
-                  <option value="off">Disabled</option>
-                  <option value="3">Max 3</option>
-                  <option value="4">Max 4</option>
-                  <option value="5">Max 5</option>
-                  <option value="6">Max 6</option>
-                </select>
+                <label className={styles.fieldLabel}>Retentions (0 = None)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={15}
+                  placeholder="0"
+                  className={styles.fieldInput}
+                  value={retentionsStr}
+                  onChange={(e) => setRetentionsStr(e.target.value)}
+                />
               </div>
               <div className={styles.fieldGroup}>
                 <label className={styles.fieldLabel}>RTM Cards</label>

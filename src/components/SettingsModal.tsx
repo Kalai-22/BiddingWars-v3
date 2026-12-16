@@ -43,6 +43,7 @@ import {
   ArrowLeftIcon,
 } from "@/components/Icons";
 import { parseExcelToPlayers, ExcelParseResult } from "@/utils/excelPresetParser";
+import { parseRetentionExcel } from "@/utils/retentionExcelParser";
 import styles from "./SettingsModal.module.css";
 
 interface Props {
@@ -63,6 +64,9 @@ interface Props {
     newType: "AUCTION" | "RTM" | "RETAINED"
   ) => void;
   onRetainPlayer?: (playerName: string, teamId: string, amountLakhs: number) => void;
+  onBulkRetainPlayers?: (
+    entries: { playerName: string; teamId: string; amountLakhs: number }[]
+  ) => void;
   onReset: () => void;
   onFinish: () => void;
   onJumpToPlayer: (name: string) => void;
@@ -91,6 +95,7 @@ export default function SettingsModal({
   onStartAcceleratedRound,
   onEditSoldPlayer,
   onRetainPlayer,
+  onBulkRetainPlayers,
   onReset,
   onFinish,
   onJumpToPlayer,
@@ -447,6 +452,8 @@ export default function SettingsModal({
 
   // Excel Upload -> Preset Conversion state
   const excelFileInputRef = React.useRef<HTMLInputElement>(null);
+  const retentionExcelInputRef = React.useRef<HTMLInputElement>(null);
+  const [retentionExcelError, setRetentionExcelError] = useState<string | null>(null);
   const [pendingExcelImport, setPendingExcelImport] = useState<{
     fileName: string;
     presetName: string;
@@ -549,6 +556,55 @@ export default function SettingsModal({
       setCustomPresets(updated);
       setSelectedPresetId(BUILT_IN_PRESETS[0].id);
     }
+  };
+
+  // Handle Retention Excel Upload
+  const handleRetentionExcelChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setRetentionExcelError(null);
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const buffer = evt.target?.result;
+        if (!(buffer instanceof ArrayBuffer)) {
+          throw new Error("Unable to read retention Excel file.");
+        }
+        const parsed = parseRetentionExcel(buffer);
+        const allNamesMap = new Map<string, AuctionPlayer>();
+        allPlayers.forEach((p) => allNamesMap.set(p.name.trim().toLowerCase(), p));
+
+        const matchedEntries = parsed.entries.filter((ent) =>
+          allNamesMap.has(ent.playerName.trim().toLowerCase())
+        );
+        const unmatchedCount = parsed.entries.length - matchedEntries.length;
+
+        if (matchedEntries.length === 0) {
+          throw new Error(
+            "None of the player names in the uploaded retention Excel matched the current player pool."
+          );
+        }
+
+        if (onBulkRetainPlayers) {
+          onBulkRetainPlayers(matchedEntries);
+          setRetainFeedback(
+            `Retained ${matchedEntries.length} players from ${file.name}!${
+              unmatchedCount > 0 ? ` (${unmatchedCount} unmatched skipped)` : ""
+            }`
+          );
+          setTimeout(() => setRetainFeedback(null), 5000);
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Failed to parse retention Excel file.";
+        setRetentionExcelError(msg);
+      }
+    };
+    reader.onerror = () => {
+      setRetentionExcelError("Failed to read file from computer.");
+    };
+    reader.readAsArrayBuffer(file);
   };
 
   // Handle Excel File Upload from Computer
@@ -758,7 +814,7 @@ export default function SettingsModal({
                   onClick={() => setActiveTab("preAuction")}
                 >
                   <SettingsIcon size={15} style={{ marginRight: 6, verticalAlign: "middle" }} />
-                  Pre-Auction Settings
+                  Retentions &amp; RTM Center
                 </button>
 
                 <button
@@ -1082,389 +1138,293 @@ export default function SettingsModal({
           </div>
         )}
 
-        {/* Tab 2: Pre-Auction Settings */}
+        {/* Tab 2: Retentions & RTM Center */}
         {activeTab === "preAuction" && (
           <div className={styles.tabContent}>
             <div className={styles.preAuctionCard}>
               <div className={styles.preAuctionHeader}>
-                <div className={styles.preAuctionBadge}>AUCTION RULES &amp; BUDGET</div>
-                <h3>Pre-Auction Settings</h3>
+                <div className={styles.preAuctionBadge}>RETENTIONS &amp; RTM CENTER</div>
+                <h3>Retain Players &amp; Manage RTM Allocations</h3>
                 <p>
-                  Configure team purses, squad size boundaries, retention limits, and RTM card allocations.
+                  Search &amp; assign retained players or upload a retention Excel sheet (Player Name, Team Retained, Price Retained) to update squads, remaining purse, and RTM cards automatically.
                 </p>
               </div>
 
               {isAuctionStarted && (
                 <div className={styles.lockedNoticeBanner}>
                   <AlertTriangleIcon size={14} style={{ marginRight: 6, verticalAlign: "middle" }} />
-                  <span>Auction is in progress. Pre-auction configuration is locked (View-Only mode).</span>
+                  <span>Auction is in progress. Retentions are locked (View-Only mode).</span>
                 </div>
               )}
 
-              {configFeedback && <div className={styles.feedbackBanner}>{configFeedback}</div>}
-
-              <form onSubmit={handleSavePreAuctionConfig} className={styles.preAuctionForm}>
-                <div className={styles.configGrid}>
-                  {/* Budget & Squad Group */}
-                  <div className={styles.configGroup}>
-                    <h4 className={styles.configGroupTitle}>Purse &amp; Squad Limits</h4>
-
-                    <div className={styles.formRow}>
-                      <label className={styles.formLabel}>
-                        Starting Purse (₹ Cr)
-                        <input
-                          type="number"
-                          step="1"
-                          min="50"
-                          max="250"
-                          className={styles.formInput}
-                          value={prePurseCr}
-                          onChange={(e) => setPrePurseCr(Number(e.target.value))}
-                          disabled={isAuctionStarted}
-                          required
-                        />
-                      </label>
-
-                      <label className={styles.formLabel}>
-                        Max Squad Players
-                        <input
-                          type="number"
-                          step="1"
-                          min="15"
-                          max="30"
-                          className={styles.formInput}
-                          value={preMaxSquad}
-                          onChange={(e) => setPreMaxSquad(Number(e.target.value))}
-                          disabled={isAuctionStarted}
-                          required
-                        />
-                      </label>
-                    </div>
-
-                    <div className={styles.formRow}>
-                      <label className={styles.formLabel}>
-                        Min Squad Players
-                        <input
-                          type="number"
-                          step="1"
-                          min="10"
-                          max="25"
-                          className={styles.formInput}
-                          value={preMinSquad}
-                          onChange={(e) => setPreMinSquad(Number(e.target.value))}
-                          disabled={isAuctionStarted}
-                          required
-                        />
-                      </label>
-
-                      <label className={styles.formLabel}>
-                        Max Overseas Players
-                        <input
-                          type="number"
-                          step="1"
-                          min="4"
-                          max="12"
-                          className={styles.formInput}
-                          value={preMaxOverseas}
-                          onChange={(e) => setPreMaxOverseas(Number(e.target.value))}
-                          disabled={isAuctionStarted}
-                          required
-                        />
-                      </label>
-                    </div>
-                  </div>
-
-                  {/* Retentions & RTM Group */}
-                  <div className={styles.configGroup}>
-                    <h4 className={styles.configGroupTitle}>Retentions &amp; RTM (Right to Match)</h4>
-
-                    <div className={styles.formRow}>
-                      <label className={styles.formLabel}>
-                        Retentions Available?
-                        <select
-                          className={styles.formSelect}
-                          value={preRetentionsEnabled ? "yes" : "no"}
-                          onChange={(e) => setPreRetentionsEnabled(e.target.value === "yes")}
-                          disabled={isAuctionStarted}
-                        >
-                          <option value="yes">Yes — Retentions Enabled</option>
-                          <option value="no">No — No Retentions (Full Auction Pool)</option>
-                        </select>
-                      </label>
-
-                      {preRetentionsEnabled && (
-                        <label className={styles.formLabel}>
-                          Max Retentions Allowed Per Franchise
-                          <select
-                            className={styles.formSelect}
-                            value={preMaxRetentions}
-                            onChange={(e) => setPreMaxRetentions(Number(e.target.value))}
-                            disabled={isAuctionStarted}
-                          >
-                            <option value={1}>1 Player</option>
-                            <option value={2}>2 Players</option>
-                            <option value={3}>3 Players</option>
-                            <option value={4}>4 Players</option>
-                            <option value={5}>5 Players</option>
-                            <option value={6}>6 Players</option>
-                          </select>
-                        </label>
-                      )}
-                    </div>
-
-                    <div className={styles.formRow}>
-                      <label className={styles.formLabel}>
-                        Right to Match (RTM) Options
-                        <select
-                          className={styles.formSelect}
-                          value={preRtmOption}
-                          onChange={(e) => setPreRtmOption(e.target.value)}
-                          disabled={isAuctionStarted}
-                        >
-                          <option value="none">No RTM (RTM Disabled for All Teams)</option>
-                          <option value="0">0 RTM (Only Unused Retentions Become RTM)</option>
-                          <option value="1">1 Card (+ Unused Retentions)</option>
-                          <option value="2">2 Cards (+ Unused Retentions)</option>
-                          <option value="3">3 Cards (+ Unused Retentions)</option>
-                          <option value="4">4 Cards (+ Unused Retentions)</option>
-                          <option value="5">5 Cards (+ Unused Retentions)</option>
-                          <option value="6">6 Cards (+ Unused Retentions)</option>
-                        </select>
-                      </label>
-                    </div>
-
-                    {/* Franchise Retention & RTM Overview Preview Table */}
-                    <div style={{ marginTop: 14 }}>
-                      <div style={{ fontSize: "0.74rem", fontWeight: 700, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 6 }}>
-                        Franchise Retentions &amp; Resulting RTM Cards Preview
-                      </div>
-                      <div className={styles.rtmTableWrap}>
-                        <table className={styles.rtmTable}>
-                          <thead>
-                            <tr>
-                              <th>Franchise</th>
-                              <th>Retained / Max</th>
-                              <th>Unused Retentions</th>
-                              <th>RTM Cards Allowed</th>
-                              <th>RTM Cards Left</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {teams.map((t) => {
-                              const retainedCount = (t.squad || []).filter((s) => s.isRetained).length;
-                              const unusedRet = preRetentionsEnabled ? Math.max(0, preMaxRetentions - retainedCount) : 0;
-                              const isRtmOn = preRtmOption !== "none";
-                              const baseNum = isRtmOn ? Number(preRtmOption) || 0 : 0;
-                              const teamAllowedRtm = isRtmOn ? baseNum + unusedRet : 0;
-                              const rtmLeft = Math.max(0, teamAllowedRtm - (t.rtmUsed || 0));
-
-                              return (
-                                <tr key={t.id}>
-                                  <td>
-                                    <div className={styles.rtmFranchiseCell}>
-                                      <img
-                                        src={`/logos/${TEAM_LOGO_MAP[t.id]}`}
-                                        alt={t.id}
-                                        className={styles.rtmFranchiseLogo}
-                                        onError={(e) => {
-                                          (e.target as HTMLImageElement).style.display = "none";
-                                        }}
-                                      />
-                                      <span style={{ color: t.color }}>{t.id}</span>
-                                      <span style={{ color: "var(--muted)", fontSize: "0.72rem" }}>({t.name})</span>
-                                    </div>
-                                  </td>
-                                  <td>
-                                    <b>{retainedCount}</b> / {preRetentionsEnabled ? preMaxRetentions : 0}
-                                  </td>
-                                  <td>
-                                    <span style={{ color: unusedRet > 0 ? "#60a5fa" : "var(--muted)", fontWeight: 700 }}>
-                                      {unusedRet}
-                                    </span>
-                                  </td>
-                                  <td>
-                                    {isRtmOn ? (
-                                      <span className={styles.rtmBadgeAllowed}>
-                                        {teamAllowedRtm} Cards
-                                      </span>
-                                    ) : (
-                                      <span className={styles.rtmBadgeDisabled}>Disabled</span>
-                                    )}
-                                  </td>
-                                  <td>
-                                    {isRtmOn ? (
-                                      <b style={{ color: rtmLeft > 0 ? "#10b981" : "#ef4444" }}>
-                                        {rtmLeft} Left
-                                      </b>
-                                    ) : (
-                                      <span style={{ color: "var(--muted)" }}>—</span>
-                                    )}
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  </div>
+              {!preRetentionsEnabled && (
+                <div className={styles.lockedNoticeBanner}>
+                  <AlertTriangleIcon size={14} style={{ marginRight: 6, verticalAlign: "middle" }} />
+                  <span>Retentions are disabled (0 max retentions) for the current auction format.</span>
                 </div>
+              )}
 
-                <div className={styles.configActions}>
-                  <button
-                    type="submit"
-                    className={`${styles.applyConfigBtn} ${isAuctionStarted ? styles.btnDisabled : ""}`}
-                    disabled={isAuctionStarted}
-                  >
-                    <SaveIcon size={16} style={{ marginRight: 8, verticalAlign: "middle" }} />
-                    {isAuctionStarted ? "Locked Mid-Auction" : "Apply Pre-Auction Settings"}
-                  </button>
-                </div>
-              </form>
-
-              {/* Retain Player Search & Assign Feature */}
-              {preRetentionsEnabled && (
-                <div className={styles.retentionManagerCard}>
-                  <div className={styles.retentionManagerHeader}>
+              {/* Top Section: Retain Player (Search & Assign) + Upload Retention Excel */}
+              <div className={styles.retentionManagerCard} style={{ marginTop: 0 }}>
+                <div
+                  className={styles.retentionManagerHeader}
+                  style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 14, flexWrap: "wrap" }}
+                >
+                  <div>
                     <h4 className={styles.configGroupTitle}>Retain Player (Search &amp; Assign)</h4>
                     <p className={styles.retentionDesc}>
-                      Search any player from the pool, specify their retained amount, and assign them to a franchise. Retained players appear directly in the Sold list marked as RETAINED and deduct purse accurately.
+                      Search a player below or upload an Excel (.xlsx / .xls / .csv) with columns: <b>Player Name</b>, <b>Team Retained</b>, and <b>Price Retained</b>.
                     </p>
                   </div>
 
-                  {retainFeedback && <div className={styles.feedbackBanner}>{retainFeedback}</div>}
+                  <div>
+                    <input
+                      ref={retentionExcelInputRef}
+                      type="file"
+                      accept=".xlsx,.xls,.csv"
+                      style={{ display: "none" }}
+                      onChange={handleRetentionExcelChange}
+                      disabled={isAuctionStarted || !preRetentionsEnabled}
+                    />
+                    <button
+                      type="button"
+                      className={`${styles.uploadExcelBtn} ${isAuctionStarted || !preRetentionsEnabled ? styles.btnDisabled : ""}`}
+                      onClick={() =>
+                        !isAuctionStarted && preRetentionsEnabled && retentionExcelInputRef.current?.click()
+                      }
+                      disabled={isAuctionStarted || !preRetentionsEnabled}
+                      title="Upload Excel with Player Name, Team Retained, Price Retained"
+                    >
+                      <UploadIcon size={14} style={{ marginRight: 6, verticalAlign: "middle" }} />
+                      Upload Retentions Excel
+                    </button>
+                  </div>
+                </div>
 
-                  <div className={styles.retainForm}>
-                    <div className={styles.retainSearchRow}>
-                      <div className={styles.searchWrap} style={{ flex: 1 }}>
-                        <span className={styles.searchIcon}>
-                          <SearchIcon size={14} />
-                        </span>
-                        <input
-                          type="text"
-                          placeholder={isAuctionStarted ? "Retentions locked mid-auction" : "Search player name to retain (e.g. Jasprit Bumrah, Virat Kohli)..."}
-                          className={styles.searchInput}
-                          value={retainSearchQuery}
-                          onChange={(e) => {
-                            setRetainSearchQuery(e.target.value);
-                            if (selectedRetainPlayer && selectedRetainPlayer.name !== e.target.value) {
-                              setSelectedRetainPlayer(null);
-                            }
+                {retainFeedback && <div className={styles.feedbackBanner}>{retainFeedback}</div>}
+                {retentionExcelError && (
+                  <div className={styles.errorBanner} style={{ marginBottom: 10 }}>
+                    <AlertTriangleIcon size={14} style={{ marginRight: 6, verticalAlign: "middle" }} />
+                    <span>{retentionExcelError}</span>
+                  </div>
+                )}
+
+                <div className={styles.retainForm}>
+                  <div className={styles.retainSearchRow}>
+                    <div className={styles.searchWrap} style={{ flex: 1 }}>
+                      <span className={styles.searchIcon}>
+                        <SearchIcon size={14} />
+                      </span>
+                      <input
+                        type="text"
+                        placeholder={
+                          isAuctionStarted
+                            ? "Retentions locked mid-auction"
+                            : !preRetentionsEnabled
+                            ? "Retentions disabled (0 allowed)"
+                            : "Search player name to retain (e.g. Jasprit Bumrah, Virat Kohli)..."
+                        }
+                        className={styles.searchInput}
+                        value={retainSearchQuery}
+                        onChange={(e) => {
+                          setRetainSearchQuery(e.target.value);
+                          if (selectedRetainPlayer && selectedRetainPlayer.name !== e.target.value) {
+                            setSelectedRetainPlayer(null);
+                          }
+                        }}
+                        disabled={isAuctionStarted || !preRetentionsEnabled}
+                      />
+                      {retainSearchQuery && (
+                        <button
+                          type="button"
+                          className={styles.clearSearch}
+                          onClick={() => {
+                            setRetainSearchQuery("");
+                            setSelectedRetainPlayer(null);
                           }}
-                          disabled={isAuctionStarted}
-                        />
-                        {retainSearchQuery && (
-                          <button
-                            className={styles.clearSearch}
-                            onClick={() => {
-                              setRetainSearchQuery("");
-                              setSelectedRetainPlayer(null);
-                            }}
-                          >
-                            <CrossIcon size={12} />
-                          </button>
-                        )}
-                      </div>
+                        >
+                          <CrossIcon size={12} />
+                        </button>
+                      )}
                     </div>
+                  </div>
 
-                    {/* Search Suggestions Dropdown */}
-                    {eligibleForRetention.length > 0 && !selectedRetainPlayer && (
-                      <div className={styles.retainDropdown}>
-                        {eligibleForRetention.map((p) => (
-                          <div
-                            key={p.name}
-                            className={styles.retainDropdownItem}
-                            onClick={() => {
-                              setSelectedRetainPlayer(p);
-                              setRetainSearchQuery(p.name);
-                            }}
-                          >
-                            <img
-                              src={getPlayerThumbnail(p)}
-                              alt={p.name}
-                              className={styles.retainThumb}
-                              onError={(e) => {
-                                (e.target as HTMLImageElement).style.display = "none";
-                              }}
-                            />
-                            <span className={styles.retainName}>{p.name}</span>
-                            <span className={styles.retainRole}>({p.role} • {p.country})</span>
-                            <span className={styles.retainBase}>Base: {formatCr(p.basePrice)}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Selected Player Retain Confirmation Box */}
-                    {selectedRetainPlayer && (
-                      <div className={styles.selectedPlayerBox}>
-                        <div className={styles.selectedPlayerHeader}>
+                  {/* Search Suggestions Dropdown */}
+                  {preRetentionsEnabled && eligibleForRetention.length > 0 && !selectedRetainPlayer && (
+                    <div className={styles.retainDropdown}>
+                      {eligibleForRetention.map((p) => (
+                        <div
+                          key={p.name}
+                          className={styles.retainDropdownItem}
+                          onClick={() => {
+                            setSelectedRetainPlayer(p);
+                            setRetainSearchQuery(p.name);
+                          }}
+                        >
                           <img
-                            src={getPlayerThumbnail(selectedRetainPlayer)}
-                            alt={selectedRetainPlayer.name}
-                            className={styles.selectedPlayerThumb}
+                            src={getPlayerThumbnail(p)}
+                            alt={p.name}
+                            className={styles.retainThumb}
                             onError={(e) => {
                               (e.target as HTMLImageElement).style.display = "none";
                             }}
                           />
-                          <div>
-                            <div className={styles.selectedPlayerTitle}>{selectedRetainPlayer.name}</div>
-                            <div className={styles.selectedPlayerSub}>
-                              {selectedRetainPlayer.role} • {selectedRetainPlayer.country} • Set: {selectedRetainPlayer.set}
-                            </div>
+                          <span className={styles.retainName}>{p.name}</span>
+                          <span className={styles.retainRole}>({p.role} • {p.country})</span>
+                          <span className={styles.retainBase}>Base: {formatCr(p.basePrice)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Selected Player Retain Confirmation Box */}
+                  {preRetentionsEnabled && selectedRetainPlayer && (
+                    <div className={styles.selectedPlayerBox}>
+                      <div className={styles.selectedPlayerHeader}>
+                        <img
+                          src={getPlayerThumbnail(selectedRetainPlayer)}
+                          alt={selectedRetainPlayer.name}
+                          className={styles.selectedPlayerThumb}
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).style.display = "none";
+                          }}
+                        />
+                        <div>
+                          <div className={styles.selectedPlayerTitle}>{selectedRetainPlayer.name}</div>
+                          <div className={styles.selectedPlayerSub}>
+                            {selectedRetainPlayer.role} • {selectedRetainPlayer.country} • Set: {selectedRetainPlayer.set}
                           </div>
                         </div>
-
-                        <div className={styles.retainInputsGrid}>
-                          <label className={styles.formLabel}>
-                            Retained Price (₹ Cr)
-                            <input
-                              type="number"
-                              step="0.25"
-                              min="0.2"
-                              max="50"
-                              className={styles.formInput}
-                              value={retainPriceCr}
-                              onChange={(e) => setRetainPriceCr(Number(e.target.value))}
-                              disabled={isAuctionStarted}
-                            />
-                          </label>
-
-                          <label className={styles.formLabel}>
-                            Retaining Franchise
-                            <select
-                              className={styles.formSelect}
-                              value={retainTeamId}
-                              onChange={(e) => setRetainTeamId(e.target.value)}
-                              disabled={isAuctionStarted}
-                            >
-                              {teams.map((t) => {
-                                const retCount = (retentions?.[t.id] || []).length;
-                                const retLeft = Math.max(0, preMaxRetentions - retCount);
-                                return (
-                                  <option key={t.id} value={t.id} disabled={retLeft <= 0}>
-                                    {t.name} ({t.id}) — Retentions Left: {retLeft}/{preMaxRetentions} (Purse: {formatCr(t.purse)})
-                                  </option>
-                                );
-                              })}
-                            </select>
-                          </label>
-                        </div>
-
-                        <button
-                          type="button"
-                          className={`${styles.confirmRetainBtn} ${isAuctionStarted ? styles.btnDisabled : ""}`}
-                          onClick={() => handleConfirmRetention()}
-                          disabled={isAuctionStarted}
-                        >
-                          <CheckIcon size={14} style={{ marginRight: 6, verticalAlign: "middle" }} />
-                          Confirm &amp; Retain {selectedRetainPlayer.name}
-                        </button>
                       </div>
-                    )}
-                  </div>
+
+                      <div className={styles.retainInputsGrid}>
+                        <label className={styles.formLabel}>
+                          Retained Price (₹ Cr)
+                          <input
+                            type="number"
+                            step="0.25"
+                            min="0.2"
+                            max="50"
+                            className={styles.formInput}
+                            value={retainPriceCr}
+                            onChange={(e) => setRetainPriceCr(Number(e.target.value))}
+                            disabled={isAuctionStarted}
+                          />
+                        </label>
+
+                        <label className={styles.formLabel}>
+                          Retaining Franchise
+                          <select
+                            className={styles.formSelect}
+                            value={retainTeamId}
+                            onChange={(e) => setRetainTeamId(e.target.value)}
+                            disabled={isAuctionStarted}
+                          >
+                            {teams.map((t) => {
+                              const retCount = (t.squad || []).filter((s) => s.isRetained).length;
+                              const retLeft = Math.max(0, preMaxRetentions - retCount);
+                              return (
+                                <option key={t.id} value={t.id} disabled={retLeft <= 0}>
+                                  {t.name} ({t.id}) — Retentions Left: {retLeft}/{preMaxRetentions} (Purse: {formatCr(t.purse)})
+                                </option>
+                              );
+                            })}
+                          </select>
+                        </label>
+                      </div>
+
+                      <button
+                        type="button"
+                        className={`${styles.confirmRetainBtn} ${isAuctionStarted ? styles.btnDisabled : ""}`}
+                        onClick={() => handleConfirmRetention()}
+                        disabled={isAuctionStarted}
+                      >
+                        <CheckIcon size={14} style={{ marginRight: 6, verticalAlign: "middle" }} />
+                        Confirm &amp; Retain {selectedRetainPlayer.name}
+                      </button>
+                    </div>
+                  )}
                 </div>
-              )}
+              </div>
+
+              {/* Franchise Retentions, Purse Remaining & RTM Cards Overview */}
+              <div className={styles.configGroup} style={{ marginTop: 18 }}>
+                <h4 className={styles.configGroupTitle}>
+                  Franchise Retentions, Purse Remaining &amp; RTM Cards
+                </h4>
+                <div className={styles.rtmTableWrap}>
+                  <table className={styles.rtmTable}>
+                    <thead>
+                      <tr>
+                        <th>Franchise</th>
+                        <th>Retained / Max</th>
+                        <th>Unused Retentions</th>
+                        <th>RTM Allowed</th>
+                        <th>RTM Left</th>
+                        <th>Purse Remaining</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {teams.map((t) => {
+                        const retainedCount = (t.squad || []).filter((s) => s.isRetained).length;
+                        const unusedRet = preRetentionsEnabled ? Math.max(0, preMaxRetentions - retainedCount) : 0;
+                        const isRtmOn = preRtmOption !== "none";
+                        const baseNum = isRtmOn ? Number(preRtmOption) || 0 : 0;
+                        const teamAllowedRtm = isRtmOn ? baseNum + unusedRet : 0;
+                        const rtmLeft = Math.max(0, teamAllowedRtm - (t.rtmUsed || 0));
+
+                        return (
+                          <tr key={t.id}>
+                            <td>
+                              <div className={styles.rtmFranchiseCell}>
+                                <img
+                                  src={`/logos/${TEAM_LOGO_MAP[t.id]}`}
+                                  alt={t.id}
+                                  className={styles.rtmFranchiseLogo}
+                                  onError={(e) => {
+                                    (e.target as HTMLImageElement).style.display = "none";
+                                  }}
+                                />
+                                <span style={{ color: t.color }}>{t.id}</span>
+                                <span style={{ color: "var(--muted)", fontSize: "0.72rem" }}>({t.name})</span>
+                              </div>
+                            </td>
+                            <td>
+                              <b>{retainedCount}</b> / {preRetentionsEnabled ? preMaxRetentions : 0}
+                            </td>
+                            <td>
+                              <span style={{ color: unusedRet > 0 ? "#c084fc" : "var(--muted)", fontWeight: 700 }}>
+                                {unusedRet}
+                              </span>
+                            </td>
+                            <td>
+                              {isRtmOn ? (
+                                <span className={styles.rtmBadgeAllowed}>
+                                  {teamAllowedRtm} Cards
+                                </span>
+                              ) : (
+                                <span className={styles.rtmBadgeDisabled}>Disabled</span>
+                              )}
+                            </td>
+                            <td>
+                              {isRtmOn ? (
+                                <b style={{ color: rtmLeft > 0 ? "#10b981" : "#ef4444" }}>
+                                  {rtmLeft} Left
+                                </b>
+                              ) : (
+                                <span style={{ color: "var(--muted)" }}>—</span>
+                              )}
+                            </td>
+                            <td>
+                              <b style={{ color: "var(--gold, #f5c542)" }}>{formatCr(t.purse)}</b>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
           </div>
         )}
