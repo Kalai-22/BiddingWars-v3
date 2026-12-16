@@ -1,34 +1,52 @@
 "use client";
-import React, { useState, useMemo } from "react";
+import React, { useState, useEffect } from "react";
 import { AuctionConfig } from "@/hooks/useAuction";
-import { AuctionPlayer, PLAYERS } from "@/data/players";
-import {
-  BUILT_IN_PRESETS,
-  PlayerPreset,
-  getCustomPresets,
-  saveCustomPreset,
-} from "@/data/presets";
-import { ArrowRightIcon, ArrowLeftIcon, GavelIcon } from "@/components/Icons";
+import { ArrowRightIcon, ArrowLeftIcon, GavelIcon, EditIcon, CheckIcon, TrashIcon } from "@/components/Icons";
 import styles from "./AuctionFormatSetup.module.css";
 
 export type AuctionFormatType = "mega" | "mini" | "custom";
 
+export interface SavedFormatPreset {
+  id: string;
+  name: string;
+  config: AuctionConfig;
+}
+
+const FORMAT_PRESETS_KEY = "bidding_wars_format_presets_v1";
+
+function loadSavedFormatPresets(): SavedFormatPreset[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(FORMAT_PRESETS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistFormatPresets(list: SavedFormatPreset[]) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(FORMAT_PRESETS_KEY, JSON.stringify(list));
+  } catch {}
+}
+
 interface Props {
   currentConfig: AuctionConfig;
-  allPlayers: AuctionPlayer[];
   isLiveStarted: boolean;
   onBack: () => void;
   onContinueToSettings: (
     config: AuctionConfig,
     format: AuctionFormatType,
-    auctionTitle: string,
-    presetPlayersToApply?: AuctionPlayer[]
+    auctionTitle: string
   ) => void;
   onResumeLive: () => void;
   onSwitchRole: () => void;
 }
 
-const FORMAT_DEFAULTS: Record<"mega" | "mini", AuctionConfig> = {
+const INITIAL_FORMAT_DEFAULTS: Record<"mega" | "mini", AuctionConfig> = {
   mega: {
     initialPurseCr: 125,
     maxSquad: 25,
@@ -53,7 +71,6 @@ const FORMAT_DEFAULTS: Record<"mega" | "mini", AuctionConfig> = {
 
 export default function AuctionFormatSetup({
   currentConfig,
-  allPlayers,
   isLiveStarted,
   onBack,
   onContinueToSettings,
@@ -63,80 +80,139 @@ export default function AuctionFormatSetup({
   const [format, setFormat] = useState<AuctionFormatType>("mega");
   const [auctionTitle, setAuctionTitle] = useState<string>("");
 
-  // Custom editable state (initialized from currentConfig)
-  const [purseCr, setPurseCr] = useState<number>(currentConfig.initialPurseCr ?? 125);
-  const [maxSquad, setMaxSquad] = useState<number>(currentConfig.maxSquad ?? 25);
-  const [minSquad, setMinSquad] = useState<number>(currentConfig.minSquad ?? 18);
-  const [maxOverseas, setMaxOverseas] = useState<number>(currentConfig.maxOverseas ?? 8);
-  const [retentionsEnabled, setRetentionsEnabled] = useState<boolean>(
-    currentConfig.retentionsEnabled ?? true
-  );
-  const [maxRetentions, setMaxRetentions] = useState<number>(currentConfig.maxRetentions ?? 5);
+  // Per-format configs so Mega & Mini can be edited cleanly via their pen icon
+  const [megaConfig, setMegaConfig] = useState<AuctionConfig>(INITIAL_FORMAT_DEFAULTS.mega);
+  const [miniConfig, setMiniConfig] = useState<AuctionConfig>(INITIAL_FORMAT_DEFAULTS.mini);
+  const [customConfig, setCustomConfig] = useState<AuctionConfig>(currentConfig);
+
+  // Which format's edit drawer is currently open (null when Mega/Mini not being edited; always open for Custom)
+  const [editingFormat, setEditingFormat] = useState<AuctionFormatType | null>(null);
+
+  // Draft values inside the edit panel
+  const [purseCr, setPurseCr] = useState<number>(megaConfig.initialPurseCr);
+  const [maxSquad, setMaxSquad] = useState<number>(megaConfig.maxSquad);
+  const [minSquad, setMinSquad] = useState<number>(megaConfig.minSquad);
+  const [maxOverseas, setMaxOverseas] = useState<number>(megaConfig.maxOverseas);
+  const [retentionsEnabled, setRetentionsEnabled] = useState<boolean>(megaConfig.retentionsEnabled);
+  const [maxRetentions, setMaxRetentions] = useState<number>(megaConfig.maxRetentions);
   const [rtmMode, setRtmMode] = useState<string>(
-    currentConfig.rtmEnabled ? String(currentConfig.maxRtm ?? 0) : "none"
+    megaConfig.rtmEnabled ? String(megaConfig.maxRtm) : "none"
   );
 
-  // Simple checkbox to save & apply auction preset
-  const [saveAndApplyPreset, setSaveAndApplyPreset] = useState<boolean>(false);
-  const [customPresets] = useState<PlayerPreset[]>(() => getCustomPresets());
-  const combinedPresets = useMemo(
-    () => [...BUILT_IN_PRESETS, ...customPresets],
-    [customPresets]
-  );
-  const [selectedPresetId, setSelectedPresetId] = useState<string>(BUILT_IN_PRESETS[0].id);
-  const [newPresetName, setNewPresetName] = useState<string>("");
+  // Custom Auction Format Preset state
+  const [saveFormatPreset, setSaveFormatPreset] = useState<boolean>(false);
+  const [formatPresetName, setFormatPresetName] = useState<string>("");
+  const [savedFormatPresets, setSavedFormatPresets] = useState<SavedFormatPreset[]>([]);
+  const [selectedFormatPresetId, setSelectedFormatPresetId] = useState<string>("");
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const list = loadSavedFormatPresets();
+    setSavedFormatPresets(list);
+    if (list.length > 0) {
+      setSelectedFormatPresetId(list[0].id);
+    }
+  }, []);
+
+  const syncDraftFromConfig = (cfg: AuctionConfig) => {
+    setPurseCr(cfg.initialPurseCr);
+    setMaxSquad(cfg.maxSquad);
+    setMinSquad(cfg.minSquad);
+    setMaxOverseas(cfg.maxOverseas);
+    setRetentionsEnabled(cfg.retentionsEnabled);
+    setMaxRetentions(cfg.maxRetentions);
+    setRtmMode(cfg.rtmEnabled ? String(cfg.maxRtm) : "none");
+  };
+
+  const buildConfigFromDraft = (): AuctionConfig => {
+    const validMax = Math.max(11, Number(maxSquad) || 25);
+    const validMin = Math.max(11, Math.min(Number(minSquad) || 18, validMax));
+    return {
+      initialPurseCr: Math.max(10, Number(purseCr) || 125),
+      maxSquad: validMax,
+      minSquad: validMin,
+      maxOverseas: Math.max(0, Number(maxOverseas) || 8),
+      retentionsEnabled,
+      maxRetentions: retentionsEnabled ? Math.max(0, Number(maxRetentions) || 0) : 0,
+      rtmEnabled: rtmMode !== "none",
+      maxRtm: rtmMode === "none" ? 0 : Math.max(0, parseInt(rtmMode, 10) || 0),
+    };
+  };
 
   const handleSelectFormat = (next: AuctionFormatType) => {
     setFormat(next);
-    if (next === "mega" || next === "mini") {
-      const def = FORMAT_DEFAULTS[next];
-      setPurseCr(def.initialPurseCr);
-      setMaxSquad(def.maxSquad);
-      setMinSquad(def.minSquad);
-      setMaxOverseas(def.maxOverseas);
-      setRetentionsEnabled(def.retentionsEnabled);
-      setMaxRetentions(def.maxRetentions);
-      setRtmMode(def.rtmEnabled ? String(def.maxRtm) : "none");
+    if (next === "custom") {
+      syncDraftFromConfig(customConfig);
+      setEditingFormat("custom");
+    } else {
+      setEditingFormat(null);
+      syncDraftFromConfig(next === "mega" ? megaConfig : miniConfig);
     }
   };
 
+  const handleOpenEdit = (e: React.MouseEvent, target: "mega" | "mini") => {
+    e.stopPropagation();
+    setFormat(target);
+    const cfg = target === "mega" ? megaConfig : miniConfig;
+    syncDraftFromConfig(cfg);
+    setEditingFormat(editingFormat === target ? null : target);
+  };
+
+  const handleSaveEditTick = () => {
+    const updated = buildConfigFromDraft();
+    if (editingFormat === "mega") {
+      setMegaConfig(updated);
+      setEditingFormat(null);
+    } else if (editingFormat === "mini") {
+      setMiniConfig(updated);
+      setEditingFormat(null);
+    } else {
+      setCustomConfig(updated);
+    }
+    setSavedNotice("Format settings updated");
+    setTimeout(() => setSavedNotice(null), 2000);
+  };
+
+  const handleApplySavedFormatPreset = (presetId: string) => {
+    const found = savedFormatPresets.find((p) => p.id === presetId);
+    if (!found) return;
+    setFormat("custom");
+    setCustomConfig(found.config);
+    syncDraftFromConfig(found.config);
+    setEditingFormat("custom");
+    setSavedNotice(`Applied "${found.name}"`);
+    setTimeout(() => setSavedNotice(null), 2500);
+  };
+
+  const handleDeleteSavedFormatPreset = (presetId: string) => {
+    const updated = savedFormatPresets.filter((p) => p.id !== presetId);
+    setSavedFormatPresets(updated);
+    persistFormatPresets(updated);
+    setSelectedFormatPresetId(updated[0]?.id || "");
+  };
+
+  const getActiveConfig = (): AuctionConfig => {
+    if (editingFormat !== null) {
+      return buildConfigFromDraft();
+    }
+    if (format === "mega") return megaConfig;
+    if (format === "mini") return miniConfig;
+    return customConfig;
+  };
+
   const handleContinue = () => {
-    const selectedConfig: AuctionConfig =
-      format === "custom"
-        ? {
-            initialPurseCr: Math.max(10, Number(purseCr) || 125),
-            maxSquad: Math.max(11, Number(maxSquad) || 25),
-            minSquad: Math.max(11, Math.min(Number(minSquad) || 18, Number(maxSquad) || 25)),
-            maxOverseas: Math.max(0, Number(maxOverseas) || 8),
-            retentionsEnabled,
-            maxRetentions: retentionsEnabled ? Math.max(0, Number(maxRetentions) || 0) : 0,
-            rtmEnabled: rtmMode !== "none",
-            maxRtm: rtmMode === "none" ? 0 : Math.max(0, parseInt(rtmMode, 10) || 0),
-          }
-        : FORMAT_DEFAULTS[format];
+    const finalConfig = getActiveConfig();
 
-    let presetPlayersToApply: AuctionPlayer[] | undefined;
-
-    if (saveAndApplyPreset) {
-      const chosen = combinedPresets.find((p) => p.id === selectedPresetId) || combinedPresets[0];
-      if (chosen.players && chosen.players.length > 0) {
-        presetPlayersToApply = chosen.players;
-      } else {
-        const playerMap = new Map<string, AuctionPlayer>();
-        PLAYERS.forEach((p) => playerMap.set(p.name, p));
-        allPlayers.forEach((p) => playerMap.set(p.name, p));
-        presetPlayersToApply = chosen.playerNames
-          .map((n) => playerMap.get(n))
-          .filter((p): p is AuctionPlayer => Boolean(p));
-      }
-
-      if (newPresetName.trim() && presetPlayersToApply.length > 0) {
-        saveCustomPreset(
-          newPresetName.trim(),
-          `${format.toUpperCase()} preset (${presetPlayersToApply.length} players)`,
-          presetPlayersToApply
-        );
-      }
+    if (saveFormatPreset && formatPresetName.trim()) {
+      const newPreset: SavedFormatPreset = {
+        id: `fmt_${Date.now()}`,
+        name: formatPresetName.trim(),
+        config: finalConfig,
+      };
+      const updated = [newPreset, ...savedFormatPresets];
+      setSavedFormatPresets(updated);
+      persistFormatPresets(updated);
+      setSelectedFormatPresetId(newPreset.id);
     }
 
     const defaultTitle =
@@ -145,13 +221,15 @@ export default function AuctionFormatSetup({
         : format === "mini"
         ? "IPL Mini Auction"
         : "Custom IPL Auction";
+
     onContinueToSettings(
-      selectedConfig,
+      finalConfig,
       format,
-      auctionTitle.trim() || defaultTitle,
-      presetPlayersToApply
+      auctionTitle.trim() || defaultTitle
     );
   };
+
+  const isEditBoxVisible = format === "custom" || editingFormat === "mega" || editingFormat === "mini";
 
   return (
     <div className={styles.page}>
@@ -197,237 +275,293 @@ export default function AuctionFormatSetup({
           />
         </div>
 
-        {/* 3 Format Cards */}
+        {/* 3 Clean Format Cards (No long body text) */}
         <div className={styles.formatsGrid}>
           {/* Mega Auction */}
-          <button
-            type="button"
+          <div
+            role="button"
+            tabIndex={0}
             className={`${styles.formatCard} ${format === "mega" ? styles.formatCardActive : ""}`}
             onClick={() => handleSelectFormat("mega")}
+            onKeyDown={(e) => e.key === "Enter" && handleSelectFormat("mega")}
           >
             <div className={styles.formatHeader}>
               <span className={styles.formatTitle}>MEGA AUCTION</span>
-              <span className={styles.formatBadge}>Full Rebuild</span>
+              <div className={styles.formatHeaderRight}>
+                <span className={styles.formatBadge}>Full Rebuild</span>
+                <button
+                  type="button"
+                  className={`${styles.penBtn} ${editingFormat === "mega" ? styles.penBtnActive : ""}`}
+                  onClick={(e) => handleOpenEdit(e, "mega")}
+                  title="Edit Mega Auction defaults"
+                >
+                  <EditIcon size={13} />
+                </button>
+              </div>
             </div>
-            <p className={styles.formatDesc}>
-              Full squad overhaul with retentions, RTM cards, and ₹125 Cr franchise purse.
-            </p>
             <div className={styles.defaultsList}>
               <div className={styles.defaultItem}>
                 <span className={styles.defaultLabel}>Purse</span>
-                <span className={styles.defaultVal}>₹125 Cr</span>
+                <span className={styles.defaultVal}>₹{megaConfig.initialPurseCr} Cr</span>
               </div>
               <div className={styles.defaultItem}>
                 <span className={styles.defaultLabel}>Squad Min / Max</span>
-                <span className={styles.defaultVal}>18 / 25</span>
+                <span className={styles.defaultVal}>{megaConfig.minSquad} / {megaConfig.maxSquad}</span>
               </div>
               <div className={styles.defaultItem}>
                 <span className={styles.defaultLabel}>Max Overseas</span>
-                <span className={styles.defaultVal}>8 Players</span>
+                <span className={styles.defaultVal}>{megaConfig.maxOverseas} Players</span>
               </div>
               <div className={styles.defaultItem}>
                 <span className={styles.defaultLabel}>Retentions / RTM</span>
-                <span className={styles.defaultVal}>5 Max / 0+RTM</span>
+                <span className={styles.defaultVal}>
+                  {megaConfig.retentionsEnabled ? `${megaConfig.maxRetentions} Max` : "Off"} /{" "}
+                  {megaConfig.rtmEnabled ? `${megaConfig.maxRtm}+RTM` : "No RTM"}
+                </span>
               </div>
             </div>
-          </button>
+          </div>
 
           {/* Mini Auction */}
-          <button
-            type="button"
+          <div
+            role="button"
+            tabIndex={0}
             className={`${styles.formatCard} ${format === "mini" ? styles.formatCardActive : ""}`}
             onClick={() => handleSelectFormat("mini")}
+            onKeyDown={(e) => e.key === "Enter" && handleSelectFormat("mini")}
           >
             <div className={styles.formatHeader}>
               <span className={styles.formatTitle}>MINI AUCTION</span>
-              <span className={styles.formatBadge}>Targeted</span>
+              <div className={styles.formatHeaderRight}>
+                <span className={styles.formatBadge}>Targeted</span>
+                <button
+                  type="button"
+                  className={`${styles.penBtn} ${editingFormat === "mini" ? styles.penBtnActive : ""}`}
+                  onClick={(e) => handleOpenEdit(e, "mini")}
+                  title="Edit Mini Auction defaults"
+                >
+                  <EditIcon size={13} />
+                </button>
+              </div>
             </div>
-            <p className={styles.formatDesc}>
-              Quick seasonal auction with ₹45 Cr purse, no retentions, and no RTM cards.
-            </p>
             <div className={styles.defaultsList}>
               <div className={styles.defaultItem}>
                 <span className={styles.defaultLabel}>Purse</span>
-                <span className={styles.defaultVal}>₹45 Cr</span>
+                <span className={styles.defaultVal}>₹{miniConfig.initialPurseCr} Cr</span>
               </div>
               <div className={styles.defaultItem}>
                 <span className={styles.defaultLabel}>Squad Min / Max</span>
-                <span className={styles.defaultVal}>18 / 25</span>
+                <span className={styles.defaultVal}>{miniConfig.minSquad} / {miniConfig.maxSquad}</span>
               </div>
               <div className={styles.defaultItem}>
                 <span className={styles.defaultLabel}>Max Overseas</span>
-                <span className={styles.defaultVal}>8 Players</span>
+                <span className={styles.defaultVal}>{miniConfig.maxOverseas} Players</span>
               </div>
               <div className={styles.defaultItem}>
                 <span className={styles.defaultLabel}>Retentions / RTM</span>
-                <span className={styles.defaultVal}>Disabled / No RTM</span>
+                <span className={styles.defaultVal}>
+                  {miniConfig.retentionsEnabled ? `${miniConfig.maxRetentions} Max` : "Off"} /{" "}
+                  {miniConfig.rtmEnabled ? `${miniConfig.maxRtm}+RTM` : "No RTM"}
+                </span>
               </div>
             </div>
-          </button>
+          </div>
 
           {/* Custom Auction */}
-          <button
-            type="button"
+          <div
+            role="button"
+            tabIndex={0}
             className={`${styles.formatCard} ${format === "custom" ? styles.formatCardActive : ""}`}
             onClick={() => handleSelectFormat("custom")}
+            onKeyDown={(e) => e.key === "Enter" && handleSelectFormat("custom")}
           >
             <div className={styles.formatHeader}>
               <span className={styles.formatTitle}>CUSTOM AUCTION</span>
               <span className={styles.formatBadge}>Flexible</span>
             </div>
-            <p className={styles.formatDesc}>
-              Define custom purse, min/max squad size, overseas cap, retentions, and RTM rules.
-            </p>
             <div className={styles.defaultsList}>
               <div className={styles.defaultItem}>
                 <span className={styles.defaultLabel}>Purse</span>
-                <span className={styles.defaultVal}>₹{purseCr} Cr</span>
+                <span className={styles.defaultVal}>₹{format === "custom" ? purseCr : customConfig.initialPurseCr} Cr</span>
               </div>
               <div className={styles.defaultItem}>
                 <span className={styles.defaultLabel}>Squad Min / Max</span>
-                <span className={styles.defaultVal}>{minSquad} / {maxSquad}</span>
+                <span className={styles.defaultVal}>
+                  {format === "custom" ? minSquad : customConfig.minSquad} /{" "}
+                  {format === "custom" ? maxSquad : customConfig.maxSquad}
+                </span>
               </div>
               <div className={styles.defaultItem}>
                 <span className={styles.defaultLabel}>Max Overseas</span>
-                <span className={styles.defaultVal}>{maxOverseas} Players</span>
+                <span className={styles.defaultVal}>
+                  {format === "custom" ? maxOverseas : customConfig.maxOverseas} Players
+                </span>
               </div>
               <div className={styles.defaultItem}>
                 <span className={styles.defaultLabel}>RTM Mode</span>
                 <span className={styles.defaultVal}>
-                  {rtmMode === "none" ? "No RTM" : `${rtmMode} RTM`}
+                  {(format === "custom" ? rtmMode === "none" : !customConfig.rtmEnabled)
+                    ? "No RTM"
+                    : `${format === "custom" ? rtmMode : customConfig.maxRtm} RTM`}
                 </span>
               </div>
             </div>
-          </button>
+          </div>
         </div>
 
-        {/* Custom Auction Editable Fields */}
-        {format === "custom" && (
+        {/* Editable Rules Box (opens for Custom, or when Pen icon is clicked on Mega/Mini) */}
+        {isEditBoxVisible && (
           <div className={styles.customBox}>
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Purse (₹ Cr)</label>
-              <input
-                type="number"
-                min={10}
-                max={500}
-                className={styles.fieldInput}
-                value={purseCr}
-                onChange={(e) => setPurseCr(Number(e.target.value))}
-              />
+            <div className={styles.customBoxFields}>
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel}>Purse (₹ Cr)</label>
+                <input
+                  type="number"
+                  min={10}
+                  max={500}
+                  className={styles.fieldInput}
+                  value={purseCr}
+                  onChange={(e) => setPurseCr(Number(e.target.value))}
+                />
+              </div>
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel}>Min Players</label>
+                <input
+                  type="number"
+                  min={11}
+                  max={30}
+                  className={styles.fieldInput}
+                  value={minSquad}
+                  onChange={(e) => setMinSquad(Number(e.target.value))}
+                />
+              </div>
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel}>Max Players</label>
+                <input
+                  type="number"
+                  min={11}
+                  max={35}
+                  className={styles.fieldInput}
+                  value={maxSquad}
+                  onChange={(e) => setMaxSquad(Number(e.target.value))}
+                />
+              </div>
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel}>Max Overseas</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={15}
+                  className={styles.fieldInput}
+                  value={maxOverseas}
+                  onChange={(e) => setMaxOverseas(Number(e.target.value))}
+                />
+              </div>
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel}>Retentions</label>
+                <select
+                  className={styles.fieldSelect}
+                  value={retentionsEnabled ? String(maxRetentions) : "off"}
+                  onChange={(e) => {
+                    if (e.target.value === "off") {
+                      setRetentionsEnabled(false);
+                      setMaxRetentions(0);
+                    } else {
+                      setRetentionsEnabled(true);
+                      setMaxRetentions(Number(e.target.value));
+                    }
+                  }}
+                >
+                  <option value="off">Disabled</option>
+                  <option value="3">Max 3</option>
+                  <option value="4">Max 4</option>
+                  <option value="5">Max 5</option>
+                  <option value="6">Max 6</option>
+                </select>
+              </div>
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel}>RTM Cards</label>
+                <select
+                  className={styles.fieldSelect}
+                  value={rtmMode}
+                  onChange={(e) => setRtmMode(e.target.value)}
+                >
+                  <option value="none">No RTM (Disabled)</option>
+                  <option value="0">0 RTM (Unused Retentions)</option>
+                  <option value="1">1 RTM + Unused</option>
+                  <option value="2">2 RTM + Unused</option>
+                  <option value="3">3 RTM + Unused</option>
+                </select>
+              </div>
             </div>
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Min Players</label>
-              <input
-                type="number"
-                min={11}
-                max={30}
-                className={styles.fieldInput}
-                value={minSquad}
-                onChange={(e) => setMinSquad(Number(e.target.value))}
-              />
-            </div>
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Max Players</label>
-              <input
-                type="number"
-                min={11}
-                max={35}
-                className={styles.fieldInput}
-                value={maxSquad}
-                onChange={(e) => setMaxSquad(Number(e.target.value))}
-              />
-            </div>
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Max Overseas</label>
-              <input
-                type="number"
-                min={0}
-                max={15}
-                className={styles.fieldInput}
-                value={maxOverseas}
-                onChange={(e) => setMaxOverseas(Number(e.target.value))}
-              />
-            </div>
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Retentions</label>
-              <select
-                className={styles.fieldSelect}
-                value={retentionsEnabled ? String(maxRetentions) : "off"}
-                onChange={(e) => {
-                  if (e.target.value === "off") {
-                    setRetentionsEnabled(false);
-                    setMaxRetentions(0);
-                  } else {
-                    setRetentionsEnabled(true);
-                    setMaxRetentions(Number(e.target.value));
-                  }
-                }}
-              >
-                <option value="off">Disabled</option>
-                <option value="3">Max 3</option>
-                <option value="4">Max 4</option>
-                <option value="5">Max 5</option>
-                <option value="6">Max 6</option>
-              </select>
-            </div>
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>RTM Cards</label>
-              <select
-                className={styles.fieldSelect}
-                value={rtmMode}
-                onChange={(e) => setRtmMode(e.target.value)}
-              >
-                <option value="none">No RTM (Disabled)</option>
-                <option value="0">0 RTM (Unused Retentions)</option>
-                <option value="1">1 RTM + Unused</option>
-                <option value="2">2 RTM + Unused</option>
-                <option value="3">3 RTM + Unused</option>
-              </select>
-            </div>
+
+            <button
+              type="button"
+              className={styles.tickSaveBtn}
+              onClick={handleSaveEditTick}
+              title="Save format changes"
+            >
+              <CheckIcon size={16} />
+            </button>
           </div>
         )}
 
-        {/* Simple Checkbox to Save & Apply Auction Preset */}
+        {savedNotice && <div className={styles.savedNotice}>{savedNotice}</div>}
+
+        {/* Custom Auction Format Presets Box */}
         <div className={styles.presetBox}>
           <label className={styles.checkboxRow}>
             <input
               type="checkbox"
               className={styles.checkboxInput}
-              checked={saveAndApplyPreset}
-              onChange={(e) => setSaveAndApplyPreset(e.target.checked)}
+              checked={saveFormatPreset}
+              onChange={(e) => setSaveFormatPreset(e.target.checked)}
             />
-            <span className={styles.checkboxLabel}>Save &amp; apply auction preset</span>
-            <span className={styles.checkboxHint}>
-              Optional: load or save a player pool preset before entering Overall Settings
-            </span>
+            <span className={styles.checkboxLabel}>Save custom auction format as preset</span>
           </label>
 
-          {saveAndApplyPreset && (
-            <div className={styles.presetControls}>
-              <div className={styles.fieldGroup}>
-                <label className={styles.fieldLabel}>Select Preset to Apply</label>
-                <select
-                  className={styles.fieldSelect}
-                  value={selectedPresetId}
-                  onChange={(e) => setSelectedPresetId(e.target.value)}
-                >
-                  {combinedPresets.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({p.players?.length || p.playerNames.length} Players)
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className={styles.fieldGroup}>
-                <label className={styles.fieldLabel}>Save As New Preset Name (Optional)</label>
-                <input
-                  type="text"
-                  className={styles.fieldInput}
-                  placeholder="Leave blank to apply selected preset..."
-                  value={newPresetName}
-                  onChange={(e) => setNewPresetName(e.target.value)}
-                />
-              </div>
+          {saveFormatPreset && (
+            <div className={styles.presetSaveRow}>
+              <input
+                type="text"
+                className={styles.fieldInput}
+                placeholder="Format preset name (e.g. 80Cr Blitz Format)..."
+                value={formatPresetName}
+                onChange={(e) => setFormatPresetName(e.target.value)}
+              />
+            </div>
+          )}
+
+          {savedFormatPresets.length > 0 && (
+            <div className={styles.savedFormatsRow}>
+              <span className={styles.fieldLabel}>Saved Formats:</span>
+              <select
+                className={styles.fieldSelect}
+                style={{ flex: 1, minWidth: 200 }}
+                value={selectedFormatPresetId}
+                onChange={(e) => setSelectedFormatPresetId(e.target.value)}
+              >
+                {savedFormatPresets.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} (₹{p.config.initialPurseCr}Cr · {p.config.minSquad}-{p.config.maxSquad} Squad)
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                onClick={() => handleApplySavedFormatPreset(selectedFormatPresetId)}
+              >
+                Apply
+              </button>
+              <button
+                type="button"
+                className={styles.deleteIconBtn}
+                onClick={() => handleDeleteSavedFormatPreset(selectedFormatPresetId)}
+                title="Delete saved format preset"
+              >
+                <TrashIcon size={14} />
+              </button>
             </div>
           )}
         </div>

@@ -302,10 +302,9 @@ export default function AuctionDashboard() {
     return (
       <AuctionFormatSetup
         currentConfig={state.config}
-        allPlayers={state.allPlayers}
         isLiveStarted={isLiveAuctionActive}
         onBack={() => setViewStep("hub")}
-        onContinueToSettings={(newCfg, fmt: AuctionFormatType, title, presetPlayersToApply) => {
+        onContinueToSettings={(newCfg, fmt: AuctionFormatType, title) => {
           if (!activeAuctionId) {
             setActiveAuctionId(createAuctionId());
             setActiveCreatedAt(Date.now());
@@ -313,9 +312,6 @@ export default function AuctionDashboard() {
           setActiveAuctionFormat(fmt);
           setActiveAuctionTitle(title);
           updateConfig(newCfg);
-          if (presetPlayersToApply && presetPlayersToApply.length > 0) {
-            loadPresetPool(presetPlayersToApply);
-          }
           setViewStep("auctioneer-settings");
         }}
         onResumeLive={() => {
