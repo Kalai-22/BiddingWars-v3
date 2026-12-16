@@ -113,9 +113,10 @@ export default function AuctionDashboard() {
     });
   }, [isClientLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Persist active auction changes into multi-auction storage (localStorage + /api/auctions)
+  // Persist active auction changes into multi-auction storage (Auctioneer / Manager only)
   useEffect(() => {
     if (!isClientLoaded || !activeAuctionId) return;
+    if (userRole === "viewer") return;
     if (!isLiveAuctionActive && state.phase !== "finished") return;
     const record: StoredAuctionRecord = {
       id: activeAuctionId,
@@ -129,7 +130,7 @@ export default function AuctionDashboard() {
     upsertStoredAuction(record);
     const timer = setTimeout(() => {
       syncUpsertAuction(record);
-    }, 350);
+    }, 150);
     return () => clearTimeout(timer);
   }, [
     isClientLoaded,
@@ -139,7 +140,31 @@ export default function AuctionDashboard() {
     activeCreatedAt,
     state,
     isLiveAuctionActive,
+    userRole,
   ]);
+
+  // Real-time live polling for Viewer (and Manager) so updates from Auctioneer's device appear automatically
+  useEffect(() => {
+    if (!isClientLoaded || !activeAuctionId) return;
+    if (userRole !== "viewer") return;
+    if (viewStep !== "stage") return;
+
+    let cancelled = false;
+    const poll = async () => {
+      const { auctions } = await fetchSyncedAuctions(true);
+      if (cancelled) return;
+      const latest = auctions.find((a) => a.id === activeAuctionId);
+      if (latest?.state) {
+        loadState(latest.state);
+      }
+    };
+
+    const interval = setInterval(poll, 2000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [isClientLoaded, activeAuctionId, userRole, viewStep, loadState]);
 
   const handleSelectRole = (role: UserRole) => {
     setUserRole(role);

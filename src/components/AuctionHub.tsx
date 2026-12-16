@@ -39,6 +39,7 @@ export default function AuctionHub({
 }: Props) {
   const [liveAuctions, setLiveAuctions] = useState<StoredAuctionRecord[]>([]);
   const [completedAuctions, setCompletedAuctions] = useState<StoredAuctionRecord[]>([]);
+  const [storageMode, setStorageMode] = useState<string>("");
 
   const applyLists = (all: StoredAuctionRecord[]) => {
     setLiveAuctions(all.filter((a) => a.status === "live" && a.state?.phase !== "finished"));
@@ -50,12 +51,20 @@ export default function AuctionHub({
   const refreshLists = async () => {
     setLiveAuctions(getLiveStoredAuctions());
     setCompletedAuctions(getCompletedStoredAuctions());
-    const { auctions } = await fetchSyncedAuctions();
+    const { auctions, storageMode: mode } = await fetchSyncedAuctions();
+    setStorageMode(mode);
     applyLists(auctions);
   };
 
   useEffect(() => {
     refreshLists();
+    const interval = setInterval(() => {
+      fetchSyncedAuctions().then(({ auctions, storageMode: mode }) => {
+        setStorageMode(mode);
+        applyLists(auctions);
+      });
+    }, 3000);
+    return () => clearInterval(interval);
   }, []);
 
   const handleDeleteHistory = async (e: React.MouseEvent, id: string, title: string) => {
@@ -117,6 +126,37 @@ export default function AuctionHub({
           </div>
 
           <div className={styles.topActions}>
+            {storageMode && (
+              <span
+                className={styles.roleBadge}
+                style={{
+                  background:
+                    storageMode === "cloud-kv"
+                      ? "rgba(16, 185, 129, 0.14)"
+                      : storageMode === "ephemeral"
+                      ? "rgba(239, 68, 68, 0.14)"
+                      : "rgba(255, 255, 255, 0.06)",
+                  borderColor:
+                    storageMode === "cloud-kv"
+                      ? "rgba(16, 185, 129, 0.4)"
+                      : storageMode === "ephemeral"
+                      ? "rgba(239, 68, 68, 0.4)"
+                      : "rgba(255, 255, 255, 0.15)",
+                  color:
+                    storageMode === "cloud-kv"
+                      ? "#34d399"
+                      : storageMode === "ephemeral"
+                      ? "#f87171"
+                      : "#cbd5e1",
+                }}
+              >
+                {storageMode === "cloud-kv"
+                  ? "Cloud Sync Active"
+                  : storageMode === "ephemeral"
+                  ? "No Cloud DB"
+                  : "Local Sync"}
+              </span>
+            )}
             <span className={styles.roleBadge}>{userRole.toUpperCase()}</span>
             {userRole === "auctioneer" && (
               <button type="button" className={styles.primaryBtn} onClick={onCreateNewAuction}>

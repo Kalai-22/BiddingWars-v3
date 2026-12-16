@@ -87,7 +87,7 @@ export async function syncDeleteAuction(id: string): Promise<void> {
   } catch {}
 }
 
-export async function fetchSyncedAuctions(): Promise<{
+export async function fetchSyncedAuctions(readOnly = false): Promise<{
   auctions: StoredAuctionRecord[];
   storageMode: string;
 }> {
@@ -101,14 +101,18 @@ export async function fetchSyncedAuctions(): Promise<{
     const remote: StoredAuctionRecord[] = Array.isArray(data?.auctions) ? data.auctions : [];
     const storageMode: string = data?.storageMode || "local-file";
 
+    if (readOnly) {
+      saveLocalAuctions(remote);
+      return { auctions: remote, storageMode };
+    }
+
     // Merge remote & local by id, keeping the most recently updated copy
     const mergedMap = new Map<string, StoredAuctionRecord>();
     for (const r of remote) mergedMap.set(r.id, r);
     for (const l of local) {
       const existing = mergedMap.get(l.id);
-      if (!existing || (l.updatedAt || 0) > (existing.updatedAt || 0)) {
+      if (existing && (l.updatedAt || 0) > (existing.updatedAt || 0)) {
         mergedMap.set(l.id, l);
-        // Push newer local-only record up to server
         syncUpsertAuction(l).catch(() => {});
       }
     }

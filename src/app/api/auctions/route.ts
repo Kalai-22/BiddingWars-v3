@@ -37,7 +37,11 @@ async function readAll(): Promise<any[]> {
       if (!res.ok) return [];
       const data = await res.json();
       if (!data?.result) return [];
-      const parsed = typeof data.result === "string" ? JSON.parse(data.result) : data.result;
+      let parsed: any = data.result;
+      // Handle single or double-serialized JSON cleanly
+      for (let i = 0; i < 2 && typeof parsed === "string"; i++) {
+        parsed = JSON.parse(parsed);
+      }
       return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
@@ -57,14 +61,18 @@ async function readAll(): Promise<any[]> {
 async function writeAll(records: any[]): Promise<void> {
   const kv = getKvConfig();
   if (kv) {
-    await fetch(`${kv.url}/set/${KEY}`, {
+    const res = await fetch(kv.url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${kv.token}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(JSON.stringify(records)),
+      body: JSON.stringify(["SET", KEY, JSON.stringify(records)]),
     });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      throw new Error(`Upstash/KV write failed (${res.status}): ${errText}`);
+    }
     return;
   }
 
