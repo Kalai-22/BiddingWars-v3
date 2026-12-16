@@ -3,7 +3,7 @@
   flex-direction: column;
   justify-content: space-between;
   height: 100%;
-  gap: 14px;
+  gap: 10px;
   box-sizing: border-box;
   overflow-x: hidden;
   overflow-y: auto;
@@ -64,14 +64,14 @@
 
 /* Exact Bid Controller */
 .customBidControl {
-  background: var(--card-surface, #ffffff);
-  border: 1px solid var(--border-strong, rgba(180, 131, 22, 0.28));
+  background: var(--card-surface, #12121a);
+  border: 1px solid rgba(168, 85, 247, 0.26);
   border-radius: 16px;
-  padding: 18px 20px;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  box-shadow: var(--shadow-card, 0 4px 18px rgba(15, 23, 42, 0.05));
+  gap: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
 }
 
 .customBidHeader {
@@ -81,10 +81,10 @@
 }
 
 .customBidTitle {
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 800;
   letter-spacing: 0.08em;
-  color: var(--gold);
+  color: #c084fc;
 }
 
 .basePriceHint {
@@ -234,10 +234,10 @@
 }
 
 .teamSelectLabel {
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   font-weight: 800;
   letter-spacing: 0.08em;
-  color: var(--gold);
+  color: #c084fc;
   text-transform: uppercase;
 }
 
@@ -248,28 +248,28 @@
 
 .teamSelect {
   width: 100%;
-  background: var(--input-bg, #f8fafc);
-  color: var(--input-text, #0f172a);
-  border: 1px solid var(--input-border, rgba(15, 23, 42, 0.2));
+  background: var(--input-bg, #0d0d14);
+  color: var(--input-text, #f8fafc);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 12px;
-  padding: 14px 18px;
+  padding: 12px 16px;
   font-family: inherit;
-  font-size: 1rem;
+  font-size: 0.94rem;
   font-weight: 700;
   outline: none;
   cursor: pointer;
   transition: border-color 0.2s, box-shadow 0.2s;
   appearance: none;
   -webkit-appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b48316' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23c084fc' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 14px center;
   background-size: 16px;
 }
 
 .teamSelect:focus {
-  border-color: var(--gold);
-  box-shadow: 0 0 0 3px var(--gold-glow);
+  border-color: #a855f7;
+  box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.28);
 }
 
 .teamSelect option {
@@ -282,32 +282,37 @@
 /* Actions */
 .actions {
   display: flex;
-  gap: 14px;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .sellBtn {
-  flex: 2;
-  background: linear-gradient(135deg, #f59e0b, #d97706);
+  flex: 1.6;
+  background: linear-gradient(135deg, #a855f7 0%, #7e22ce 100%);
   color: #ffffff;
   border: none;
-  border-radius: 14px;
-  padding: 16px 20px;
-  font: inherit;
-  font-size: 1.2rem;
-  font-weight: 900;
-  letter-spacing: 0.06em;
+  border-radius: 13px;
+  padding: 13px 16px;
+  font-size: 0.96rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
   cursor: pointer;
-  box-shadow: 0 4px 20px rgba(217, 119, 6, 0.35);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  box-shadow: 0 6px 20px rgba(168, 85, 247, 0.35);
   transition: all 0.15s;
 }
 
 .sellBtn:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 28px rgba(217, 119, 6, 0.5);
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+  box-shadow: 0 8px 24px rgba(168, 85, 247, 0.5);
 }
 
 .sellBtn:disabled {
-  opacity: 0.4;
+  opacity: 0.38;
   cursor: not-allowed;
   box-shadow: none;
 }
@@ -315,20 +320,23 @@
 .unsoldBtn {
   flex: 1;
   background: rgba(239, 68, 68, 0.12);
-  border: 1px solid rgba(239, 68, 68, 0.35);
-  color: #dc2626;
-  border-radius: 14px;
-  padding: 16px 18px;
-  font: inherit;
-  font-size: 1.05rem;
-  font-weight: 800;
+  border: 1px solid rgba(239, 68, 68, 0.38);
+  color: #f87171;
+  border-radius: 13px;
+  padding: 13px 14px;
+  font-size: 0.9rem;
+  font-weight: 700;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
   transition: all 0.15s;
 }
 
 .unsoldBtn:hover:not(:disabled) {
   background: rgba(239, 68, 68, 0.22);
-  transform: translateY(-2px);
+  transform: translateY(-1px);
   box-shadow: 0 4px 14px rgba(239, 68, 68, 0.25);
 }
 

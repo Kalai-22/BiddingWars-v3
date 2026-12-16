@@ -1,10 +1,81 @@
 import * as XLSX from "xlsx";
 import { TEAMS_TEMPLATE } from "@/data/teams";
+import { AuctionPlayer } from "@/data/players";
 
 export interface ParsedRetentionRow {
   playerName: string;
   teamId: string;
   amountLakhs: number;
+}
+
+export interface AmbiguousRetentionItem {
+  id: string;
+  entry: ParsedRetentionRow;
+  candidates: AuctionPlayer[];
+  selectedPlayerName: string; // "" means create new player, or canonical player name
+}
+
+export function findRetentionNameMatches(
+  rawName: string,
+  allPlayers: AuctionPlayer[]
+): { exactMatch?: AuctionPlayer; candidates: AuctionPlayer[] } {
+  const trimmed = rawName.trim();
+  const lower = trimmed.toLowerCase();
+  if (!lower) return { candidates: [] };
+
+  // 1. Exact case-insensitive match
+  const exactMatches = allPlayers.filter((p) => p.name.trim().toLowerCase() === lower);
+  if (exactMatches.length === 1) {
+    return { exactMatch: exactMatches[0], candidates: [] };
+  }
+  if (exactMatches.length > 1) {
+    return { candidates: exactMatches };
+  }
+
+  // 2. Smart token & initial matching
+  const rawParts = trimmed.replace(/\./g, " ").split(/\s+/).filter(Boolean);
+  const significantTokens = rawParts.map((t) => t.toLowerCase()).filter((t) => t.length > 1);
+  const firstInitial = rawParts[0]?.[0]?.toLowerCase() || "";
+  const lastToken = rawParts[rawParts.length - 1]?.toLowerCase() || "";
+
+  const candidatesSet = new Set<AuctionPlayer>();
+
+  for (const p of allPlayers) {
+    const pParts = p.name.trim().replace(/\./g, " ").split(/\s+/).filter(Boolean);
+    const pTokens = pParts.map((t) => t.toLowerCase()).filter((t) => t.length > 1);
+    const pFirstInitial = pParts[0]?.[0]?.toLowerCase() || "";
+    const pLastToken = pParts[pParts.length - 1]?.toLowerCase() || "";
+
+    // Token subset match (e.g. "R. Sai Kishore" <-> "Sai Kishore", "Gurnoor Brar" <-> "Gurnoor Singh Brar")
+    if (significantTokens.length > 0 && pTokens.length > 0) {
+      const allTargetInP = significantTokens.every((t) => pTokens.includes(t));
+      const allPInTarget = pTokens.every((t) => significantTokens.includes(t));
+      if (allTargetInP || allPInTarget) {
+        candidatesSet.add(p);
+        continue;
+      }
+    }
+
+    // Initial + Last Name match (e.g. "A. Sharma" -> "Abhishek Sharma", "Ashutosh Sharma")
+    if (
+      rawParts.length >= 2 &&
+      rawParts[0].length <= 2 &&
+      lastToken.length > 2 &&
+      pLastToken === lastToken &&
+      pFirstInitial === firstInitial
+    ) {
+      candidatesSet.add(p);
+    }
+  }
+
+  const candidates = Array.from(candidatesSet);
+  if (candidates.length === 1) {
+    return { exactMatch: candidates[0], candidates: [] };
+  }
+  if (candidates.length > 1) {
+    return { candidates };
+  }
+  return { candidates: [] };
 }
 
 export interface RetentionExcelParseResult {

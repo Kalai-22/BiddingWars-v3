@@ -1,12 +1,12 @@
 .container {
-  background: var(--card-surface, #ffffff);
-  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.14));
+  background: var(--card-surface, #12121a);
+  border: 1px solid rgba(168, 85, 247, 0.25);
   border-radius: 16px;
-  padding: 14px 16px;
-  box-shadow: var(--shadow-card, 0 4px 18px rgba(0, 0, 0, 0.08));
+  padding: 12px 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   flex-shrink: 0;
   width: 100%;
   box-sizing: border-box;
@@ -32,15 +32,16 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #3b82f6;
-  box-shadow: 0 0 10px #3b82f6;
+  background: #a855f7;
+  box-shadow: 0 0 10px #a855f7;
   display: inline-block;
 }
 
 .title {
-  font-family: 'Bebas Neue', sans-serif;
-  font-size: 1.1rem;
-  letter-spacing: 0.08em;
+  font-family: 'Plus Jakarta Sans', 'Outfit', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
   color: var(--text, #ffffff);
   line-height: 1;
 }
@@ -82,24 +83,24 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 6px 10px;
-  background: var(--card-subtle, rgba(255, 255, 255, 0.04));
-  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.12));
+  padding: 5px 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 9px;
   cursor: pointer;
   transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
   user-select: none;
-  min-height: 33px;
+  min-height: 30px;
   box-sizing: border-box;
   min-width: 0;
   overflow: hidden;
 }
 
 .playerItem:hover {
-  background: var(--pill-hover, rgba(255, 255, 255, 0.12));
-  border-color: var(--gold, #f5c542);
+  background: rgba(168, 85, 247, 0.14);
+  border-color: rgba(168, 85, 247, 0.55);
   transform: translateY(-1px);
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 3px 12px rgba(168, 85, 247, 0.18);
 }
 
 .slotEmpty {

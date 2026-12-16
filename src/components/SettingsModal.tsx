@@ -43,7 +43,11 @@ import {
   ArrowLeftIcon,
 } from "@/components/Icons";
 import { parseExcelToPlayers, ExcelParseResult } from "@/utils/excelPresetParser";
-import { parseRetentionExcel } from "@/utils/retentionExcelParser";
+import {
+  parseRetentionExcel,
+  findRetentionNameMatches,
+  AmbiguousRetentionItem,
+} from "@/utils/retentionExcelParser";
 import styles from "./SettingsModal.module.css";
 
 interface Props {
@@ -454,6 +458,7 @@ export default function SettingsModal({
   const excelFileInputRef = React.useRef<HTMLInputElement>(null);
   const retentionExcelInputRef = React.useRef<HTMLInputElement>(null);
   const [retentionExcelError, setRetentionExcelError] = useState<string | null>(null);
+  const [ambiguousRetentions, setAmbiguousRetentions] = useState<AmbiguousRetentionItem[]>([]);
   const [pendingExcelImport, setPendingExcelImport] = useState<{
     fileName: string;
     presetName: string;
@@ -573,10 +578,43 @@ export default function SettingsModal({
           throw new Error("Unable to read retention Excel file.");
         }
         const parsed = parseRetentionExcel(buffer);
-        if (onBulkRetainPlayers) {
-          onBulkRetainPlayers(parsed.entries);
+        const resolvedEntries: { playerName: string; teamId: string; amountLakhs: number }[] = [];
+        const ambiguousList: AmbiguousRetentionItem[] = [];
+
+        parsed.entries.forEach((ent, idx) => {
+          const { exactMatch, candidates } = findRetentionNameMatches(ent.playerName, allPlayers);
+          if (exactMatch) {
+            resolvedEntries.push({
+              playerName: exactMatch.name,
+              teamId: ent.teamId,
+              amountLakhs: ent.amountLakhs,
+            });
+          } else if (candidates.length > 1) {
+            ambiguousList.push({
+              id: `amb_${idx}_${Date.now()}`,
+              entry: ent,
+              candidates,
+              selectedPlayerName: candidates[0].name,
+            });
+          } else {
+            // 0 candidates -> new custom retained player
+            resolvedEntries.push(ent);
+          }
+        });
+
+        if (resolvedEntries.length > 0 && onBulkRetainPlayers) {
+          onBulkRetainPlayers(resolvedEntries);
+        }
+
+        if (ambiguousList.length > 0) {
+          setAmbiguousRetentions(ambiguousList);
           setRetainFeedback(
-            `Processed ${parsed.entries.length} retention entries from ${file.name}!`
+            `Retained ${resolvedEntries.length} players. Please confirm ${ambiguousList.length} similar/ambiguous player name(s) below.`
+          );
+        } else {
+          setAmbiguousRetentions([]);
+          setRetainFeedback(
+            `Processed ${resolvedEntries.length} retention entries from ${file.name}!`
           );
           setTimeout(() => setRetainFeedback(null), 5000);
         }
@@ -589,6 +627,21 @@ export default function SettingsModal({
       setRetentionExcelError("Failed to read file from computer.");
     };
     reader.readAsArrayBuffer(file);
+  };
+
+  const handleConfirmAmbiguousRetentions = () => {
+    if (ambiguousRetentions.length === 0) return;
+    const confirmed = ambiguousRetentions.map((item) => ({
+      playerName: item.selectedPlayerName || item.entry.playerName,
+      teamId: item.entry.teamId,
+      amountLakhs: item.entry.amountLakhs,
+    }));
+    if (onBulkRetainPlayers) {
+      onBulkRetainPlayers(confirmed);
+    }
+    setAmbiguousRetentions([]);
+    setRetainFeedback(`Confirmed and retained ${confirmed.length} selected player(s)!`);
+    setTimeout(() => setRetainFeedback(null), 4000);
   };
 
   // Handle Excel File Upload from Computer
@@ -756,11 +809,6 @@ export default function SettingsModal({
           </div>
 
           <div className={styles.headerRight}>
-            {fullPage && onBackToFormat && userRole === "auctioneer" && (
-              <button type="button" className={styles.headerGhostBtn} onClick={onBackToFormat}>
-                ← Format Setup
-              </button>
-            )}
             {fullPage && onSwitchRole && (
               <button type="button" className={styles.headerGhostBtn} onClick={onSwitchRole}>
                 Switch Role
@@ -800,15 +848,6 @@ export default function SettingsModal({
                   <SettingsIcon size={15} style={{ marginRight: 6, verticalAlign: "middle" }} />
                   Retentions &amp; RTM Center
                 </button>
-
-                <button
-                  className={`${styles.tabBtn} ${activeTab === "presets" ? styles.tabActive : ""}`}
-                  onClick={() => setActiveTab("presets")}
-                >
-                  <SlidersIcon size={15} style={{ marginRight: 6, verticalAlign: "middle" }} />
-                  Presets Manager
-                  <span className={styles.tabCount}>{combinedPresets.length}</span>
-                </button>
               </>
             )}
 
@@ -826,14 +865,177 @@ export default function SettingsModal({
           </div>
         </div>
 
-        {/* Tab 1: Player Pool Excel Spreadsheet View */}
+        {/* Tab 1: Player Pool Excel Spreadsheet View + Compact Presets Bar */}
         {activeTab === "pool" && (
           <div className={styles.tabContent}>
             {/* Mid-Auction Lockout Banner */}
             {isAuctionStarted && (
               <div className={styles.lockedNoticeBanner}>
                 <AlertTriangleIcon size={14} style={{ marginRight: 6, verticalAlign: "middle" }} />
-                <span>Auction is in progress. Player pool modifications (adding and removing players) are locked (View-Only mode).</span>
+                <span>Auction is in progress. Player pool &amp; presets are locked (View-Only mode).</span>
+              </div>
+            )}
+
+            {/* Compact Presets Manager Bar at Top of Player Pool */}
+            <div className={styles.compactPresetsBar}>
+              <div className={styles.compactPresetLeft}>
+                <span className={styles.presetLabel}>PRESET:</span>
+                <select
+                  className={styles.compactPresetSelect}
+                  value={selectedPresetId}
+                  onChange={(e) => setSelectedPresetId(e.target.value)}
+                  disabled={isAuctionStarted}
+                >
+                  <optgroup label="Official Auction Presets">
+                    {BUILT_IN_PRESETS.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.playerNames.length})
+                      </option>
+                    ))}
+                  </optgroup>
+                  {customPresets.length > 0 && (
+                    <optgroup label="Custom User Presets">
+                      {customPresets.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({p.players?.length || p.playerNames.length})
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+
+                <button
+                  type="button"
+                  className={`${styles.compactActionBtn} ${isAuctionStarted ? styles.btnDisabled : ""}`}
+                  onClick={() => !isAuctionStarted && handleApplyPreset(activePreset)}
+                  disabled={isAuctionStarted}
+                  title="Apply selected preset"
+                >
+                  <ZapIcon size={13} />
+                  <span>Apply</span>
+                </button>
+
+                <input
+                  ref={excelFileInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  style={{ display: "none" }}
+                  onChange={handleExcelFileChange}
+                  disabled={isAuctionStarted}
+                />
+                <button
+                  type="button"
+                  className={`${styles.compactUploadBtn} ${isAuctionStarted ? styles.btnDisabled : ""}`}
+                  onClick={() => !isAuctionStarted && excelFileInputRef.current?.click()}
+                  disabled={isAuctionStarted}
+                  title="Upload Excel (.xlsx / .xls / .csv) from computer"
+                >
+                  <UploadIcon size={13} />
+                  <span>Upload Excel</span>
+                </button>
+
+                {activePreset.category === "custom" && (
+                  <button
+                    type="button"
+                    className={`${styles.compactDeleteBtn} ${isAuctionStarted ? styles.btnDisabled : ""}`}
+                    onClick={() => !isAuctionStarted && handleDeletePreset(activePreset.id)}
+                    disabled={isAuctionStarted}
+                    title="Delete selected custom preset"
+                  >
+                    <TrashIcon size={13} />
+                  </button>
+                )}
+              </div>
+
+              <form className={styles.compactSaveForm} onSubmit={handleSaveCurrentAsPreset}>
+                <input
+                  type="text"
+                  placeholder="Save pool as preset..."
+                  className={styles.compactSaveInput}
+                  value={newPresetName}
+                  onChange={(e) => setNewPresetName(e.target.value)}
+                  disabled={isAuctionStarted}
+                />
+                <button
+                  type="submit"
+                  className={`${styles.compactSaveBtn} ${isAuctionStarted ? styles.btnDisabled : ""}`}
+                  disabled={isAuctionStarted}
+                >
+                  <SaveIcon size={13} />
+                  <span>Save</span>
+                </button>
+              </form>
+            </div>
+
+            {presetNotice && <div className={styles.noticeBanner}>{presetNotice}</div>}
+            {excelImportError && (
+              <div className={styles.errorBanner}>
+                <AlertTriangleIcon size={14} style={{ marginRight: 6, verticalAlign: "middle" }} />
+                <span>{excelImportError}</span>
+              </div>
+            )}
+
+            {/* Excel Upload Conversion Preview & Save/Apply Prompt */}
+            {pendingExcelImport && (
+              <div className={styles.excelImportCard}>
+                <div className={styles.excelImportHeader}>
+                  <div>
+                    <span className={styles.excelImportBadge}>EXCEL CONVERTED • READY</span>
+                    <h4 className={styles.excelImportTitle}>
+                      Save &amp; Apply Uploaded Preset ({pendingExcelImport.result.players.length} Players)
+                    </h4>
+                    <p className={styles.excelImportSub}>
+                      Source: <b>{pendingExcelImport.fileName}</b> • Sheet:{" "}
+                      <b>{pendingExcelImport.result.sheetName}</b> • Preserved in exact{" "}
+                      <b>{pendingExcelImport.result.setsInOrder.length}-set</b> order
+                    </p>
+                  </div>
+                </div>
+
+                <div className={styles.excelSetList}>
+                  {pendingExcelImport.result.setsInOrder.map((s, idx) => (
+                    <span key={s.setName} className={styles.excelSetChip}>
+                      <span className={styles.excelSetIdx}>{idx + 1}.</span> {s.setName}{" "}
+                      <b>({s.count})</b>
+                    </span>
+                  ))}
+                </div>
+
+                <div className={styles.excelImportActions}>
+                  <input
+                    type="text"
+                    className={styles.savePresetInput}
+                    value={pendingExcelImport.presetName}
+                    onChange={(e) =>
+                      setPendingExcelImport((prev) =>
+                        prev ? { ...prev, presetName: e.target.value } : null
+                      )
+                    }
+                    placeholder="Enter preset name..."
+                  />
+                  <button
+                    type="button"
+                    className={styles.loadPresetBtn}
+                    onClick={() => handleConfirmSaveAndApplyExcelPreset(true)}
+                  >
+                    <CheckIcon size={14} style={{ marginRight: 6, verticalAlign: "middle" }} />
+                    Save &amp; Apply Current Preset
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.savePresetBtn}
+                    onClick={() => handleConfirmSaveAndApplyExcelPreset(false)}
+                  >
+                    Save Only
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.deletePresetBtn}
+                    onClick={() => setPendingExcelImport(null)}
+                  >
+                    Discard
+                  </button>
+                </div>
               </div>
             )}
 
@@ -1193,6 +1395,85 @@ export default function SettingsModal({
                   </div>
                 )}
 
+                {/* Ambiguous / Similar Player Name Disambiguation Prompt */}
+                {ambiguousRetentions.length > 0 && (
+                  <div className={styles.excelImportCard} style={{ marginBottom: 14 }}>
+                    <div>
+                      <span className={styles.excelImportBadge}>CONFIRM SIMILAR NAMES</span>
+                      <h4 className={styles.excelImportTitle}>
+                        Multiple Matching Players Found ({ambiguousRetentions.length})
+                      </h4>
+                      <p className={styles.excelImportSub}>
+                        Please confirm which exact player you want to retain for each similar name:
+                      </p>
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                      {ambiguousRetentions.map((item) => (
+                        <div
+                          key={item.id}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 12,
+                            flexWrap: "wrap",
+                            background: "rgba(255,255,255,0.03)",
+                            border: "1px solid rgba(255,255,255,0.09)",
+                            borderRadius: 10,
+                            padding: "8px 12px",
+                          }}
+                        >
+                          <div style={{ fontSize: "0.82rem" }}>
+                            <b>{item.entry.playerName}</b>{" "}
+                            <span style={{ color: "var(--muted)" }}>
+                              → {item.entry.teamId} · {formatCr(item.entry.amountLakhs)}
+                            </span>
+                          </div>
+                          <select
+                            className={styles.formSelect}
+                            style={{ minWidth: 260, padding: "6px 10px", fontSize: "0.8rem" }}
+                            value={item.selectedPlayerName}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setAmbiguousRetentions((prev) =>
+                                prev.map((x) =>
+                                  x.id === item.id ? { ...x, selectedPlayerName: val } : x
+                                )
+                              );
+                            }}
+                          >
+                            {item.candidates.map((c) => (
+                              <option key={c.name} value={c.name}>
+                                {c.name} ({c.role} • {c.country} • {c.originalTeam})
+                              </option>
+                            ))}
+                            <option value="">
+                              + Add &quot;{item.entry.playerName}&quot; as New Retained Player
+                            </option>
+                          </select>
+                        </div>
+                      ))}
+                    </div>
+                    <div style={{ display: "flex", gap: 10 }}>
+                      <button
+                        type="button"
+                        className={styles.loadPresetBtn}
+                        onClick={handleConfirmAmbiguousRetentions}
+                      >
+                        <CheckIcon size={14} style={{ marginRight: 6, verticalAlign: "middle" }} />
+                        Confirm Selected Retentions
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.deletePresetBtn}
+                        onClick={() => setAmbiguousRetentions([])}
+                      >
+                        Skip Ambiguous
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className={styles.retainForm}>
                   <div className={styles.retainSearchRow}>
                     <div className={styles.searchWrap} style={{ flex: 1 }}>
@@ -1413,260 +1694,7 @@ export default function SettingsModal({
           </div>
         )}
 
-        {/* Tab 3: Video Editing Software Style Presets Manager */}
-        {activeTab === "presets" && (
-          <div className={styles.tabContent}>
-            <div className={styles.presetsCard}>
-              <div className={styles.presetsHeader}>
-                <div className={styles.nleTitle}>
-                  <span className={styles.nleBadge}>NLE PRESETS</span>
-                  <h3>Player Pool Preset Configuration</h3>
-                  <p>
-                    Quickly switch, customize, or save player lists just like shortcut presets in
-                    video editing suites (Premiere Pro, DaVinci Resolve).
-                  </p>
-                </div>
-              </div>
-
-              {isAuctionStarted && (
-                <div className={styles.lockedNoticeBanner}>
-                  <AlertTriangleIcon size={14} style={{ marginRight: 6, verticalAlign: "middle" }} />
-                  <span>Auction is in progress. Presets cannot be loaded or modified mid-auction (View-Only mode).</span>
-                </div>
-              )}
-
-              {presetNotice && <div className={styles.noticeBanner}>{presetNotice}</div>}
-              {excelImportError && (
-                <div className={styles.errorBanner}>
-                  <AlertTriangleIcon size={14} style={{ marginRight: 6, verticalAlign: "middle" }} />
-                  <span>{excelImportError}</span>
-                </div>
-              )}
-
-              {/* Video Editor Preset Selector Bar */}
-              <div className={styles.presetSelectorBar}>
-                <span className={styles.presetLabel}>ACTIVE PRESET:</span>
-                <select
-                  className={styles.presetDropdown}
-                  value={selectedPresetId}
-                  onChange={(e) => setSelectedPresetId(e.target.value)}
-                  disabled={isAuctionStarted}
-                >
-                  <optgroup label="Official Auction Presets">
-                    {BUILT_IN_PRESETS.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} ({p.playerNames.length} Players)
-                      </option>
-                    ))}
-                  </optgroup>
-                  {customPresets.length > 0 && (
-                    <optgroup label="Custom User Presets">
-                      {customPresets.map((p) => {
-                        const count = p.players?.length || p.playerNames.length;
-                        return (
-                          <option key={p.id} value={p.id}>
-                            {p.name} ({count} Players)
-                          </option>
-                        );
-                      })}
-                    </optgroup>
-                  )}
-                </select>
-
-                <button
-                  className={`${styles.loadPresetBtn} ${isAuctionStarted ? styles.btnDisabled : ""}`}
-                  onClick={() => !isAuctionStarted && handleApplyPreset(activePreset)}
-                  disabled={isAuctionStarted}
-                  title={isAuctionStarted ? "Loading presets is disabled mid-auction" : "Load selected preset into auction pool"}
-                >
-                  <ZapIcon size={14} style={{ marginRight: 6, verticalAlign: "middle" }} />
-                  Apply Preset
-                </button>
-
-                <input
-                  ref={excelFileInputRef}
-                  type="file"
-                  accept=".xlsx,.xls,.csv"
-                  style={{ display: "none" }}
-                  onChange={handleExcelFileChange}
-                  disabled={isAuctionStarted}
-                />
-                <button
-                  type="button"
-                  className={`${styles.uploadExcelBtn} ${isAuctionStarted ? styles.btnDisabled : ""}`}
-                  onClick={() => !isAuctionStarted && excelFileInputRef.current?.click()}
-                  disabled={isAuctionStarted}
-                  title={
-                    isAuctionStarted
-                      ? "Uploading Excel presets is disabled mid-auction"
-                      : "Upload an Excel (.xlsx / .xls / .csv) file from your computer to convert into a preset"
-                  }
-                >
-                  <UploadIcon size={14} style={{ marginRight: 6, verticalAlign: "middle" }} />
-                  Upload Excel from Computer
-                </button>
-
-                {activePreset.category === "custom" && (
-                  <button
-                    className={`${styles.deletePresetBtn} ${isAuctionStarted ? styles.btnDisabled : ""}`}
-                    onClick={() => !isAuctionStarted && handleDeletePreset(activePreset.id)}
-                    disabled={isAuctionStarted}
-                    title={isAuctionStarted ? "Deleting presets is disabled mid-auction" : "Delete this custom preset"}
-                  >
-                    <TrashIcon size={14} style={{ marginRight: 4, verticalAlign: "middle" }} />
-                    Delete
-                  </button>
-                )}
-              </div>
-
-              {/* Excel Upload Conversion Preview & Save/Apply Prompt */}
-              {pendingExcelImport && (
-                <div className={styles.excelImportCard}>
-                  <div className={styles.excelImportHeader}>
-                    <div>
-                      <span className={styles.excelImportBadge}>EXCEL CONVERTED • READY</span>
-                      <h4 className={styles.excelImportTitle}>
-                        Save &amp; Apply Uploaded Preset ({pendingExcelImport.result.players.length} Players)
-                      </h4>
-                      <p className={styles.excelImportSub}>
-                        Source: <b>{pendingExcelImport.fileName}</b> • Sheet:{" "}
-                        <b>{pendingExcelImport.result.sheetName}</b> • Preserved in exact{" "}
-                        <b>{pendingExcelImport.result.setsInOrder.length}-set</b> order
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Set Order Breakdown */}
-                  <div className={styles.excelSetList}>
-                    {pendingExcelImport.result.setsInOrder.map((s, idx) => (
-                      <span key={s.setName} className={styles.excelSetChip}>
-                        <span className={styles.excelSetIdx}>{idx + 1}.</span> {s.setName}{" "}
-                        <b>({s.count})</b>
-                      </span>
-                    ))}
-                  </div>
-
-                  {/* Sample Converted Players Table (first 5) */}
-                  <div className={styles.excelPreviewTableWrap}>
-                    <table className={styles.excelPreviewTable}>
-                      <thead>
-                        <tr>
-                          <th>#</th>
-                          <th>Player</th>
-                          <th>Set</th>
-                          <th>Role</th>
-                          <th>Country</th>
-                          <th>Status</th>
-                          <th>Base Price</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {pendingExcelImport.result.players.slice(0, 5).map((p, idx) => (
-                          <tr key={`${p.name}-${idx}`}>
-                            <td>{idx + 1}</td>
-                            <td><b>{p.name}</b></td>
-                            <td>{p.set}</td>
-                            <td>{p.role}</td>
-                            <td>{p.country} ({p.overseas ? "OS" : "IND"})</td>
-                            <td>{p.capped ? "Capped" : "Uncapped"}</td>
-                            <td>{formatCr(p.basePrice)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                    {pendingExcelImport.result.players.length > 5 && (
-                      <div className={styles.excelPreviewMore}>
-                        + {pendingExcelImport.result.players.length - 5} more players converted accurately
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Preset Name & Save/Apply Prompt Actions */}
-                  <div className={styles.excelImportActions}>
-                    <input
-                      type="text"
-                      className={styles.savePresetInput}
-                      value={pendingExcelImport.presetName}
-                      onChange={(e) =>
-                        setPendingExcelImport((prev) =>
-                          prev ? { ...prev, presetName: e.target.value } : null
-                        )
-                      }
-                      placeholder="Enter preset name..."
-                    />
-                    <button
-                      type="button"
-                      className={styles.loadPresetBtn}
-                      onClick={() => handleConfirmSaveAndApplyExcelPreset(true)}
-                    >
-                      <CheckIcon size={14} style={{ marginRight: 6, verticalAlign: "middle" }} />
-                      Save &amp; Apply Current Preset
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.savePresetBtn}
-                      onClick={() => handleConfirmSaveAndApplyExcelPreset(false)}
-                    >
-                      Save Only
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.deletePresetBtn}
-                      onClick={() => setPendingExcelImport(null)}
-                    >
-                      Discard
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Preset Details Card */}
-              <div className={styles.presetInfoBox}>
-                <div className={styles.infoRow}>
-                  <span className={styles.infoLabel}>Preset Name:</span>
-                  <span className={styles.infoValue}>{activePreset.name}</span>
-                </div>
-                <div className={styles.infoRow}>
-                  <span className={styles.infoLabel}>Description:</span>
-                  <span className={styles.infoValue}>{activePreset.description}</span>
-                </div>
-                <div className={styles.infoRow}>
-                  <span className={styles.infoLabel}>Total Players in Preset:</span>
-                  <span className={styles.infoValue} style={{ color: "var(--gold)" }}>
-                    <b>{activePreset.players?.length || activePreset.playerNames.length} Players</b>
-                  </span>
-                </div>
-              </div>
-
-              {/* Save Current List as New Preset */}
-              <div className={styles.savePresetSection}>
-                <h4>
-                  <SaveIcon size={16} style={{ marginRight: 6, verticalAlign: "middle" }} />
-                  Save Current Live Pool as New Preset
-                </h4>
-                <form className={styles.savePresetForm} onSubmit={handleSaveCurrentAsPreset}>
-                  <input
-                    type="text"
-                    placeholder="Enter preset name (e.g. My Custom Finalists)..."
-                    className={styles.savePresetInput}
-                    value={newPresetName}
-                    onChange={(e) => setNewPresetName(e.target.value)}
-                    disabled={isAuctionStarted}
-                  />
-                  <button
-                    type="submit"
-                    className={`${styles.savePresetBtn} ${isAuctionStarted ? styles.btnDisabled : ""}`}
-                    disabled={isAuctionStarted}
-                  >
-                    Save Preset
-                  </button>
-                </form>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Tab 4: General & Theme Controls + Unsold Excel + Accelerated Round + Sold Players Editor */}
+        {/* Tab 3: General Settings + Unsold Excel + Accelerated Round + Sold Players Editor */}
         {activeTab === "general" && (
           <div className={styles.tabContent}>
             <div className={styles.generalCard}>

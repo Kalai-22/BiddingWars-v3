@@ -850,6 +850,134 @@
   background: #2563eb;
 }
 
+/* Compact Presets Bar inside Player Pool */
+.compactPresetsBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 14px;
+  background: rgba(168, 85, 247, 0.06);
+  border: 1px solid rgba(168, 85, 247, 0.25);
+  border-radius: 12px;
+  flex-wrap: wrap;
+}
+
+.compactPresetLeft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 1;
+  min-width: 280px;
+}
+
+.compactPresetSelect {
+  padding: 6px 10px;
+  background: var(--input-bg, #0d0d14);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  color: var(--text, #f8fafc);
+  font-size: 0.78rem;
+  font-weight: 600;
+  outline: none;
+  max-width: 230px;
+}
+
+.compactPresetSelect:focus {
+  border-color: #a855f7;
+}
+
+.compactActionBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: none;
+  background: linear-gradient(135deg, #a855f7 0%, #7e22ce 100%);
+  color: #ffffff;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s;
+}
+
+.compactActionBtn:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.compactUploadBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  background: rgba(16, 185, 129, 0.12);
+  color: #34d399;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s;
+}
+
+.compactUploadBtn:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.22);
+}
+
+.compactDeleteBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.12);
+  color: #f87171;
+  cursor: pointer;
+}
+
+.compactSaveForm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.compactSaveInput {
+  padding: 6px 10px;
+  background: var(--input-bg, #0d0d14);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  color: var(--text, #f8fafc);
+  font-size: 0.76rem;
+  width: 170px;
+  outline: none;
+}
+
+.compactSaveInput:focus {
+  border-color: #a855f7;
+}
+
+.compactSaveBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(168, 85, 247, 0.4);
+  background: rgba(168, 85, 247, 0.16);
+  color: #e9d5ff;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.compactSaveBtn:hover:not(:disabled) {
+  background: rgba(168, 85, 247, 0.28);
+}
+
 .uploadExcelBtn {
   background: rgba(16, 185, 129, 0.14);
   border: 1px solid rgba(16, 185, 129, 0.45);
