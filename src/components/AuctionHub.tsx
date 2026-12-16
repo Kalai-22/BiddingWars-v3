@@ -5,7 +5,8 @@ import {
   StoredAuctionRecord,
   getLiveStoredAuctions,
   getCompletedStoredAuctions,
-  deleteStoredAuction,
+  fetchSyncedAuctions,
+  syncDeleteAuction,
 } from "@/utils/auctionStorage";
 import {
   ArrowLeftIcon,
@@ -39,20 +40,29 @@ export default function AuctionHub({
   const [liveAuctions, setLiveAuctions] = useState<StoredAuctionRecord[]>([]);
   const [completedAuctions, setCompletedAuctions] = useState<StoredAuctionRecord[]>([]);
 
-  const refreshLists = () => {
+  const applyLists = (all: StoredAuctionRecord[]) => {
+    setLiveAuctions(all.filter((a) => a.status === "live" && a.state?.phase !== "finished"));
+    setCompletedAuctions(
+      all.filter((a) => a.status === "completed" || a.state?.phase === "finished")
+    );
+  };
+
+  const refreshLists = async () => {
     setLiveAuctions(getLiveStoredAuctions());
     setCompletedAuctions(getCompletedStoredAuctions());
+    const { auctions } = await fetchSyncedAuctions();
+    applyLists(auctions);
   };
 
   useEffect(() => {
     refreshLists();
   }, []);
 
-  const handleDeleteHistory = (e: React.MouseEvent, id: string, title: string) => {
+  const handleDeleteHistory = async (e: React.MouseEvent, id: string, title: string) => {
     e.stopPropagation();
     if (window.confirm(`Delete "${title}" from previous auction history?`)) {
-      deleteStoredAuction(id);
-      refreshLists();
+      await syncDeleteAuction(id);
+      await refreshLists();
     }
   };
 

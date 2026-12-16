@@ -1,0 +1,134 @@
+import { NextRequest, NextResponse } from "next/server";
+import fs from "fs/promises";
+import path from "path";
+
+const KEY = "bidding_wars_auctions_v1";
+
+function getKvConfig() {
+  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (url && token) {
+    return { url: url.replace(/\/+$/, ""), token };
+  }
+  return null;
+}
+
+function getLocalFilePath() {
+  if (process.env.VERCEL === "1") {
+    return path.join("/tmp", "bidding_wars_auctions.json");
+  }
+  return path.join(process.cwd(), "data", "auctions.json");
+}
+
+function getStorageMode(): "cloud-kv" | "local-file" | "ephemeral" {
+  if (getKvConfig()) return "cloud-kv";
+  if (process.env.VERCEL === "1") return "ephemeral";
+  return "local-file";
+}
+
+async function readAll(): Promise<any[]> {
+  const kv = getKvConfig();
+  if (kv) {
+    try {
+      const res = await fetch(`${kv.url}/get/${KEY}`, {
+        headers: { Authorization: `Bearer ${kv.token}` },
+        cache: "no-store",
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      if (!data?.result) return [];
+      const parsed = typeof data.result === "string" ? JSON.parse(data.result) : data.result;
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  try {
+    const filePath = getLocalFilePath();
+    const raw = await fs.readFile(filePath, "utf-8");
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeAll(records: any[]): Promise<void> {
+  const kv = getKvConfig();
+  if (kv) {
+    await fetch(`${kv.url}/set/${KEY}`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${kv.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(JSON.stringify(records)),
+    });
+    return;
+  }
+
+  const filePath = getLocalFilePath();
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  await fs.writeFile(filePath, JSON.stringify(records, null, 2), "utf-8");
+}
+
+export async function GET() {
+  const auctions = await readAll();
+  auctions.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  return NextResponse.json({
+    auctions,
+    storageMode: getStorageMode(),
+  });
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const record = body?.record;
+    if (!record || !record.id) {
+      return NextResponse.json({ error: "Invalid auction record" }, { status: 400 });
+    }
+
+    const current = await readAll();
+    const idx = current.findIndex((a) => a.id === record.id);
+    let next: any[];
+    if (idx >= 0) {
+      next = [...current];
+      next[idx] = record;
+    } else {
+      next = [record, ...current];
+    }
+    next.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    await writeAll(next);
+
+    return NextResponse.json({
+      auctions: next,
+      storageMode: getStorageMode(),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Failed to save auction";
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const id = req.nextUrl.searchParams.get("id");
+    if (!id) {
+      return NextResponse.json({ error: "Missing auction id" }, { status: 400 });
+    }
+
+    const current = await readAll();
+    const next = current.filter((a) => a.id !== id);
+    await writeAll(next);
+
+    return NextResponse.json({
+      auctions: next,
+      storageMode: getStorageMode(),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Failed to delete auction";
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
+}

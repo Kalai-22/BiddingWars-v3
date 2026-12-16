@@ -27,6 +27,13 @@ export function getAllStoredAuctions(): StoredAuctionRecord[] {
   }
 }
 
+function saveLocalAuctions(list: StoredAuctionRecord[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(AUCTIONS_STORAGE_KEY, JSON.stringify(list));
+  } catch {}
+}
+
 export function getLiveStoredAuctions(): StoredAuctionRecord[] {
   return getAllStoredAuctions().filter((a) => a.status === "live" && a.state?.phase !== "finished");
 }
@@ -48,19 +55,72 @@ export function upsertStoredAuction(record: StoredAuctionRecord): StoredAuctionR
   } else {
     next = [record, ...all];
   }
-  try {
-    localStorage.setItem(AUCTIONS_STORAGE_KEY, JSON.stringify(next));
-  } catch {}
+  next.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  saveLocalAuctions(next);
   return next;
 }
 
 export function deleteStoredAuction(id: string): StoredAuctionRecord[] {
   if (typeof window === "undefined") return [];
   const next = getAllStoredAuctions().filter((a) => a.id !== id);
-  try {
-    localStorage.setItem(AUCTIONS_STORAGE_KEY, JSON.stringify(next));
-  } catch {}
+  saveLocalAuctions(next);
   return next;
+}
+
+export async function syncUpsertAuction(record: StoredAuctionRecord): Promise<void> {
+  upsertStoredAuction(record);
+  try {
+    await fetch("/api/auctions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ record }),
+    });
+  } catch {}
+}
+
+export async function syncDeleteAuction(id: string): Promise<void> {
+  deleteStoredAuction(id);
+  try {
+    await fetch(`/api/auctions?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+  } catch {}
+}
+
+export async function fetchSyncedAuctions(): Promise<{
+  auctions: StoredAuctionRecord[];
+  storageMode: string;
+}> {
+  const local = getAllStoredAuctions();
+  try {
+    const res = await fetch("/api/auctions", { cache: "no-store" });
+    if (!res.ok) {
+      return { auctions: local, storageMode: "local-only" };
+    }
+    const data = await res.json();
+    const remote: StoredAuctionRecord[] = Array.isArray(data?.auctions) ? data.auctions : [];
+    const storageMode: string = data?.storageMode || "local-file";
+
+    // Merge remote & local by id, keeping the most recently updated copy
+    const mergedMap = new Map<string, StoredAuctionRecord>();
+    for (const r of remote) mergedMap.set(r.id, r);
+    for (const l of local) {
+      const existing = mergedMap.get(l.id);
+      if (!existing || (l.updatedAt || 0) > (existing.updatedAt || 0)) {
+        mergedMap.set(l.id, l);
+        // Push newer local-only record up to server
+        syncUpsertAuction(l).catch(() => {});
+      }
+    }
+
+    const merged = Array.from(mergedMap.values()).sort(
+      (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)
+    );
+    saveLocalAuctions(merged);
+    return { auctions: merged, storageMode };
+  } catch {
+    return { auctions: local, storageMode: "local-only" };
+  }
 }
 
 export function createAuctionId(): string {

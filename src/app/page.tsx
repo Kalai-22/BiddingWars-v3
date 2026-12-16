@@ -18,8 +18,9 @@ import { SettingsIcon, GavelIcon, EyeIcon, ArrowLeftIcon } from "@/components/Ic
 import {
   StoredAuctionRecord,
   AuctionFormatLabel,
-  getAllStoredAuctions,
   upsertStoredAuction,
+  syncUpsertAuction,
+  fetchSyncedAuctions,
   createAuctionId,
 } from "@/utils/auctionStorage";
 import { AuctionPlayer } from "@/data/players";
@@ -88,34 +89,35 @@ export default function AuctionDashboard() {
       state.allPlayers.some((p) => p.status === "sold" || p.status === "unsold")
   );
 
-  // Seed legacy active auction into multi-auction storage if needed
+  // Seed legacy active auction into multi-auction storage if needed + sync from server
   useEffect(() => {
     if (!isClientLoaded) return;
-    const existing = getAllStoredAuctions();
-    if (existing.length === 0 && (isLiveAuctionActive || state.phase === "finished")) {
-      const seedId = createAuctionId();
-      const now = Date.now();
-      setActiveAuctionId(seedId);
-      setActiveAuctionTitle("IPL Auction 2026");
-      setActiveAuctionFormat("mega");
-      setActiveCreatedAt(now);
-      upsertStoredAuction({
-        id: seedId,
-        title: "IPL Auction 2026",
-        format: "mega",
-        status: state.phase === "finished" ? "completed" : "live",
-        createdAt: now,
-        updatedAt: now,
-        state,
-      });
-    }
+    fetchSyncedAuctions().then(({ auctions }) => {
+      if (auctions.length === 0 && (isLiveAuctionActive || state.phase === "finished")) {
+        const seedId = createAuctionId();
+        const now = Date.now();
+        setActiveAuctionId(seedId);
+        setActiveAuctionTitle("IPL Auction 2026");
+        setActiveAuctionFormat("mega");
+        setActiveCreatedAt(now);
+        syncUpsertAuction({
+          id: seedId,
+          title: "IPL Auction 2026",
+          format: "mega",
+          status: state.phase === "finished" ? "completed" : "live",
+          createdAt: now,
+          updatedAt: now,
+          state,
+        });
+      }
+    });
   }, [isClientLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Persist active auction changes into multi-auction storage
+  // Persist active auction changes into multi-auction storage (localStorage + /api/auctions)
   useEffect(() => {
     if (!isClientLoaded || !activeAuctionId) return;
     if (!isLiveAuctionActive && state.phase !== "finished") return;
-    upsertStoredAuction({
+    const record: StoredAuctionRecord = {
       id: activeAuctionId,
       title: activeAuctionTitle,
       format: activeAuctionFormat,
@@ -123,7 +125,12 @@ export default function AuctionDashboard() {
       createdAt: activeCreatedAt,
       updatedAt: Date.now(),
       state,
-    });
+    };
+    upsertStoredAuction(record);
+    const timer = setTimeout(() => {
+      syncUpsertAuction(record);
+    }, 350);
+    return () => clearTimeout(timer);
   }, [
     isClientLoaded,
     activeAuctionId,
