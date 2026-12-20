@@ -145,14 +145,12 @@ export function initAuctionData(
   const retMap = customRetentions || {};
 
   if (!config.retentionsEnabled) {
-    const all = shufflePlayersWithinSet(
-      PLAYERS.map((p) => ({
-        ...p,
-        status: "pending" as const,
-        soldTo: undefined,
-        soldFor: undefined,
-      }))
-    );
+    const all = PLAYERS.map((p) => ({
+      ...p,
+      status: "pending" as const,
+      soldTo: undefined,
+      soldFor: undefined,
+    }));
     return {
       teams: baseTeams,
       allPlayers: all,
@@ -215,7 +213,7 @@ export function initAuctionData(
     };
   });
 
-  const pool = shufflePlayersWithinSet(updatedAll.filter((p) => p.status !== "retained"));
+  const pool = updatedAll.filter((p) => p.status !== "retained");
 
   return {
     teams: updatedTeams,
@@ -241,7 +239,7 @@ export function createInitialState(): AuctionState {
     retentions: init.retentions,
     soldHistory: [],
     isLiveStarted: false,
-    isSetShuffled: true,
+    isSetShuffled: false,
   };
 }
 
@@ -607,7 +605,7 @@ function reducer(state: AuctionState, action: Action): AuctionState {
         };
       });
 
-      const pool = shufflePlayersWithinSet(updatedAll.filter((p) => p.status !== "retained"));
+      const pool = updatedAll.filter((p) => p.status !== "retained");
 
       return {
         ...state,
@@ -1197,8 +1195,10 @@ export function useAuction() {
         const parsed = JSON.parse(saved) as AuctionState;
         if (parsed.phase && parsed.phase !== "setup") {
           dispatch({ type: "LOAD", state: parsed });
+          return;
         }
       }
+      dispatch({ type: "LOAD", state: createInitialState() });
     } catch {}
   }, []);
 
