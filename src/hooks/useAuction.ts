@@ -1,5 +1,5 @@
-import { PLAYERS, AuctionPlayer, BID_STEPS, sortPlayersBySetOrder } from "@/data/players";
-import { Team, buildTeams, SoldEntry } from "@/data/teams";
+import { PLAYERS, AuctionPlayer, BID_STEPS, sortPlayersBySetOrder, shufflePlayersWithinSet } from "@/data/players";
+import { Team, buildTeams, SoldEntry, ALL_TEAMS_TEMPLATE } from "@/data/teams";
 import { useCallback, useReducer, useEffect, useState } from "react";
 
 export interface AuctionConfig {
@@ -11,6 +11,7 @@ export interface AuctionConfig {
   maxRetentions: number;
   rtmEnabled: boolean;
   maxRtm: number;
+  teamCount?: 10 | 12;
 }
 
 export type Phase = "setup" | "retention" | "bidding" | "sold-anim" | "unsold-anim" | "finished";
@@ -58,6 +59,7 @@ export interface AuctionState {
   retentions: TeamRetentionSelection;
   soldHistory?: SoldHistoryItem[];
   isLiveStarted?: boolean;
+  isSetShuffled?: boolean;
 }
 
 type Action =
@@ -110,6 +112,7 @@ export const DEFAULT_CONFIG: AuctionConfig = {
   maxRetentions: 3,
   rtmEnabled: true,
   maxRtm: 2,
+  teamCount: 10,
 };
 
 /**
@@ -138,16 +141,18 @@ export function initAuctionData(
   config: AuctionConfig = DEFAULT_CONFIG,
   customRetentions?: TeamRetentionSelection
 ) {
-  const baseTeams = buildTeams(config.initialPurseCr);
+  const baseTeams = buildTeams(config.initialPurseCr, config.teamCount ?? 10);
   const retMap = customRetentions || {};
 
   if (!config.retentionsEnabled) {
-    const all = PLAYERS.map((p) => ({
-      ...p,
-      status: "pending" as const,
-      soldTo: undefined,
-      soldFor: undefined,
-    }));
+    const all = shufflePlayersWithinSet(
+      PLAYERS.map((p) => ({
+        ...p,
+        status: "pending" as const,
+        soldTo: undefined,
+        soldFor: undefined,
+      }))
+    );
     return {
       teams: baseTeams,
       allPlayers: all,
@@ -210,7 +215,7 @@ export function initAuctionData(
     };
   });
 
-  const pool = updatedAll.filter((p) => p.status !== "retained");
+  const pool = shufflePlayersWithinSet(updatedAll.filter((p) => p.status !== "retained"));
 
   return {
     teams: updatedTeams,
@@ -236,6 +241,7 @@ export function createInitialState(): AuctionState {
     retentions: init.retentions,
     soldHistory: [],
     isLiveStarted: false,
+    isSetShuffled: true,
   };
 }
 
@@ -257,23 +263,71 @@ function reducer(state: AuctionState, action: Action): AuctionState {
       const missingSold = soldFromAll.filter((p) => !existingNames.has(p.playerName));
       const mergedHistory = [...missingSold, ...(loaded.soldHistory || [])];
 
+      const templateMap = new Map(ALL_TEAMS_TEMPLATE.map((t) => [t.id, t]));
+      const syncedTeams = (loaded.teams || []).map((t) => {
+        const tmpl = templateMap.get(t.id);
+        return tmpl ? { ...t, color: tmpl.color, name: tmpl.name } : t;
+      });
+
+      let syncedPool = loaded.auctionPool || [];
+      let syncedBid = loaded.currentBid;
+      if (!loaded.isSetShuffled && syncedPool.length > 0) {
+        const hasSalesOrProgress =
+          (loaded.currentIdx ?? 0) > 0 ||
+          syncedPool.some((p) => p.status === "sold" || p.status === "unsold");
+        if (!hasSalesOrProgress) {
+          syncedPool = shufflePlayersWithinSet(syncedPool);
+          syncedBid = syncedPool[0]?.basePrice ?? syncedBid;
+        } else {
+          const idx = Math.min(loaded.currentIdx ?? 0, syncedPool.length - 1);
+          const prefix = syncedPool.slice(0, idx + 1);
+          const rest = shufflePlayersWithinSet(syncedPool.slice(idx + 1));
+          syncedPool = [...prefix, ...rest];
+        }
+      }
+
       return {
         ...loaded,
+        teams: syncedTeams,
+        auctionPool: syncedPool,
+        currentBid: syncedBid,
         soldHistory: mergedHistory,
+        isSetShuffled: true,
       };
     }
 
-    case "LAUNCH_AUCTION":
+    case "LAUNCH_AUCTION": {
+      if (!state.isSetShuffled && state.auctionPool.length > 0) {
+        const hasSalesOrProgress =
+          state.currentIdx > 0 ||
+          state.auctionPool.some((p) => p.status === "sold" || p.status === "unsold");
+        const shuffledPool = hasSalesOrProgress
+          ? [
+              ...state.auctionPool.slice(0, state.currentIdx + 1),
+              ...shufflePlayersWithinSet(state.auctionPool.slice(state.currentIdx + 1)),
+            ]
+          : shufflePlayersWithinSet(state.auctionPool);
+        return {
+          ...state,
+          isLiveStarted: true,
+          isSetShuffled: true,
+          auctionPool: shuffledPool,
+          currentBid: !hasSalesOrProgress
+            ? shuffledPool[0]?.basePrice ?? state.currentBid
+            : state.currentBid,
+        };
+      }
       return {
         ...state,
         isLiveStarted: true,
       };
+    }
 
     case "START_SETUP":
       return {
         ...state,
         config: action.config,
-        teams: buildTeams(action.config.initialPurseCr),
+        teams: buildTeams(action.config.initialPurseCr, action.config.teamCount ?? 10),
         phase: "retention",
       };
 
@@ -323,7 +377,9 @@ function reducer(state: AuctionState, action: Action): AuctionState {
       });
 
       // Filter out retained players so they cannot be in the auction pool
-      const pool = updatedAllPlayers.filter((p) => p.status !== "retained");
+      const pool = shufflePlayersWithinSet(
+        updatedAllPlayers.filter((p) => p.status !== "retained")
+      );
 
       return {
         ...state,
@@ -551,7 +607,7 @@ function reducer(state: AuctionState, action: Action): AuctionState {
         };
       });
 
-      const pool = updatedAll.filter((p) => p.status !== "retained");
+      const pool = shufflePlayersWithinSet(updatedAll.filter((p) => p.status !== "retained"));
 
       return {
         ...state,
@@ -565,21 +621,45 @@ function reducer(state: AuctionState, action: Action): AuctionState {
 
     case "UPDATE_CONFIG": {
       const newConfig = action.config;
+      const targetTeamCount = newConfig.teamCount ?? 10;
+      const targetBaseTeams = buildTeams(newConfig.initialPurseCr, targetTeamCount);
+      const targetTeamIds = new Set(targetBaseTeams.map((t) => t.id));
+      const existingTeamMap = new Map(state.teams.map((t) => [t.id, t]));
 
-      // Handle retentions enable/disable toggle
+      // Handle retentions enable/disable toggle & team count changes
       let updatedAllPlayers = state.allPlayers;
       let updatedRetMap = state.retentions;
-      let updatedTeams = state.teams;
+      let updatedTeams: Team[];
+
+      // If switching down from 12 to 10 teams, release any players assigned to removed teams
+      const removedTeamIds = state.teams
+        .filter((t) => !targetTeamIds.has(t.id))
+        .map((t) => t.id);
+      if (removedTeamIds.length > 0) {
+        const removedSet = new Set(removedTeamIds);
+        updatedAllPlayers = updatedAllPlayers.map((p) =>
+          p.soldTo && removedSet.has(p.soldTo)
+            ? { ...p, status: "pending" as const, soldTo: undefined, soldFor: undefined }
+            : p
+        );
+        const cleanedRetMap: TeamRetentionSelection = {};
+        for (const [tId, names] of Object.entries(updatedRetMap || {})) {
+          if (!removedSet.has(tId)) cleanedRetMap[tId] = names;
+        }
+        updatedRetMap = cleanedRetMap;
+      }
 
       if (!newConfig.retentionsEnabled && state.config.retentionsEnabled) {
         // Retentions were disabled: release retained players back to pending and refund their cost
-        updatedAllPlayers = state.allPlayers.map((p) =>
+        updatedAllPlayers = updatedAllPlayers.map((p) =>
           p.status === "retained"
             ? { ...p, status: "pending" as const, soldTo: undefined, soldFor: undefined }
             : p
         );
         updatedRetMap = {};
-        updatedTeams = state.teams.map((t) => {
+        updatedTeams = targetBaseTeams.map((baseTeam) => {
+          const t = existingTeamMap.get(baseTeam.id);
+          if (!t) return baseTeam;
           // Remove retention entries from squad
           const nonRetentionSquad = t.squad.filter(
             (s) => !Object.values(state.retentions).flat().includes(s.playerName)
@@ -588,6 +668,8 @@ function reducer(state: AuctionState, action: Action): AuctionState {
           const newInitial = newConfig.initialPurseCr * 100;
           return {
             ...t,
+            name: baseTeam.name,
+            color: baseTeam.color,
             initialPurse: newInitial,
             purse: Math.max(0, newInitial - nonRetentionSpent),
             squad: nonRetentionSquad,
@@ -596,30 +678,40 @@ function reducer(state: AuctionState, action: Action): AuctionState {
         });
       } else if (newConfig.retentionsEnabled && !state.config.retentionsEnabled) {
         // Retentions were enabled from disabled: maintain current user retentions (no automatic stars)
-        updatedRetMap = state.retentions || {};
-        updatedTeams = state.teams.map((t) => {
+        updatedRetMap = updatedRetMap || {};
+        updatedTeams = targetBaseTeams.map((baseTeam) => {
+          const t = existingTeamMap.get(baseTeam.id);
+          if (!t) return baseTeam;
           const newInitial = newConfig.initialPurseCr * 100;
           const currentSpent = t.initialPurse - t.purse;
           return {
             ...t,
+            name: baseTeam.name,
+            color: baseTeam.color,
             initialPurse: newInitial,
             purse: Math.max(0, newInitial - currentSpent),
           };
         });
       } else {
-        // Just purse or squad limits changed
-        updatedTeams = state.teams.map((t) => {
+        // Just purse, squad limits, or team count changed
+        updatedTeams = targetBaseTeams.map((baseTeam) => {
+          const t = existingTeamMap.get(baseTeam.id);
+          if (!t) return baseTeam;
           const newInitial = newConfig.initialPurseCr * 100;
           const currentSpent = t.initialPurse - t.purse;
           return {
             ...t,
+            name: baseTeam.name,
+            color: baseTeam.color,
             initialPurse: newInitial,
             purse: Math.max(0, newInitial - currentSpent),
           };
         });
       }
 
-      const pool = updatedAllPlayers.filter((p) => p.status !== "retained");
+      const pool = shufflePlayersWithinSet(
+        updatedAllPlayers.filter((p) => p.status !== "retained")
+      );
 
       return {
         ...state,
@@ -635,13 +727,15 @@ function reducer(state: AuctionState, action: Action): AuctionState {
       const unsoldPlayers = state.allPlayers.filter((p) => p.status === "unsold");
       if (unsoldPlayers.length === 0) return state;
 
-      const resetUnsold = unsoldPlayers.map((p) => ({
-        ...p,
-        status: "pending" as const,
-        set: "SET: ACCELERATED ROUND",
-        soldTo: undefined,
-        soldFor: undefined,
-      }));
+      const resetUnsold = shufflePlayersWithinSet(
+        unsoldPlayers.map((p) => ({
+          ...p,
+          status: "pending" as const,
+          set: "SET: ACCELERATED ROUND",
+          soldTo: undefined,
+          soldFor: undefined,
+        }))
+      );
 
       const resetNames = new Set(resetUnsold.map((p) => p.name));
       const updatedAll = state.allPlayers.map((p) => {

@@ -79,6 +79,7 @@ export default function AuctionFormatSetup({
 }: Props) {
   const [format, setFormat] = useState<AuctionFormatType>("mega");
   const [auctionTitle, setAuctionTitle] = useState<string>("");
+  const [teamCount, setTeamCount] = useState<10 | 12>(currentConfig.teamCount ?? 10);
 
   // Per-format configs so Mega & Mini can be edited cleanly via their pen icon
   const [megaConfig, setMegaConfig] = useState<AuctionConfig>(INITIAL_FORMAT_DEFAULTS.mega);
@@ -179,6 +180,9 @@ export default function AuctionFormatSetup({
     if (!found) return;
     setFormat("custom");
     setCustomConfig(found.config);
+    if (found.config.teamCount === 10 || found.config.teamCount === 12) {
+      setTeamCount(found.config.teamCount);
+    }
     syncDraftFromConfig(found.config);
     setEditingFormat("custom");
     setSavedNotice(`Applied "${found.name}"`);
@@ -193,12 +197,15 @@ export default function AuctionFormatSetup({
   };
 
   const getActiveConfig = (): AuctionConfig => {
-    if (editingFormat !== null) {
-      return buildConfigFromDraft();
-    }
-    if (format === "mega") return megaConfig;
-    if (format === "mini") return miniConfig;
-    return customConfig;
+    const base =
+      editingFormat !== null
+        ? buildConfigFromDraft()
+        : format === "mega"
+        ? megaConfig
+        : format === "mini"
+        ? miniConfig
+        : customConfig;
+    return { ...base, teamCount };
   };
 
   const handleContinue = () => {
@@ -274,6 +281,44 @@ export default function AuctionFormatSetup({
             value={auctionTitle}
             onChange={(e) => setAuctionTitle(e.target.value)}
           />
+        </div>
+
+        {/* Choose Number of Teams */}
+        <div className={styles.fieldGroup}>
+          <label className={styles.fieldLabel}>Choose Number of Teams</label>
+          <div className={styles.teamCountGrid}>
+            <button
+              type="button"
+              className={`${styles.teamCountBtn} ${teamCount === 10 ? styles.teamCountBtnActive : ""}`}
+              onClick={() => setTeamCount(10)}
+            >
+              <div className={styles.teamCountTop}>
+                <span className={styles.teamCountTitle}>10 Teams</span>
+                <span className={styles.teamCountTag}>Standard</span>
+              </div>
+              <span className={styles.teamCountSub}>
+                CSK, MI, RCB, KKR, DC, PBKS, RR, SRH, GT, LSG
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`${styles.teamCountBtn} ${teamCount === 12 ? styles.teamCountBtnActive : ""}`}
+              onClick={() => setTeamCount(12)}
+            >
+              <div className={styles.teamCountTop}>
+                <span className={styles.teamCountTitle}>12 Teams</span>
+                <span className={styles.teamCountTag}>Expanded</span>
+              </div>
+              <span className={styles.teamCountSub}>
+                Adds{" "}
+                <span style={{ color: "#d946ef", fontWeight: 700 }}>RPS</span>
+                {" "}&amp;{" "}
+                <span style={{ color: "#f59e0b", fontWeight: 700 }}>KTK</span>
+                {" "}with full rules
+              </span>
+            </button>
+          </div>
         </div>
 
         {/* 3 Clean Format Cards (No long body text) */}

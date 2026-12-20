@@ -19,21 +19,35 @@ export interface SoldEntry {
 }
 
 export const TEAMS_TEMPLATE: Omit<Team, "purse" | "squad" | "overseas" | "initialPurse">[] = [
-  { id: "CSK",  name: "Chennai Super Kings",         color: "#f5c542" },
-  { id: "MI",   name: "Mumbai Indians",              color: "#004ba0" },
-  { id: "RCB",  name: "Royal Challengers Bengaluru", color: "#cc0000" },
-  { id: "KKR",  name: "Kolkata Knight Riders",       color: "#3a225d" },
-  { id: "DC",   name: "Delhi Capitals",              color: "#0057a8" },
-  { id: "PBKS", name: "Punjab Kings",                color: "#e43c35" },
-  { id: "RR",   name: "Rajasthan Royals",            color: "#e91e8c" },
-  { id: "SRH",  name: "Sunrisers Hyderabad",         color: "#f26522" },
-  { id: "GT",   name: "Gujarat Titans",              color: "#1b4d8c" },
-  { id: "LSG",  name: "Lucknow Super Giants",        color: "#a4c639" },
+  { id: "CSK",  name: "Chennai Super Kings",         color: "#facc15" },
+  { id: "MI",   name: "Mumbai Indians",              color: "#0077ff" },
+  { id: "RCB",  name: "Royal Challengers Bengaluru", color: "#dc2626" },
+  { id: "KKR",  name: "Kolkata Knight Riders",       color: "#7c3aed" },
+  { id: "DC",   name: "Delhi Capitals",              color: "#06b6d4" },
+  { id: "PBKS", name: "Punjab Kings",                color: "#f43f5e" },
+  { id: "RR",   name: "Rajasthan Royals",            color: "#ec4899" },
+  { id: "SRH",  name: "Sunrisers Hyderabad",         color: "#f97316" },
+  { id: "GT",   name: "Gujarat Titans",              color: "#4f46e5" },
+  { id: "LSG",  name: "Lucknow Super Giants",        color: "#84cc16" },
 ];
 
-export function buildTeams(initialPurseCr: number): Team[] {
+export const EXTRA_TEAMS_12: Omit<Team, "purse" | "squad" | "overseas" | "initialPurse">[] = [
+  { id: "RPS",  name: "Rising Pune Supergiant",      color: "#d946ef" },
+  { id: "KTK",  name: "Kochi Tuskers Kerala",        color: "#f59e0b" },
+];
+
+export const ALL_TEAMS_TEMPLATE: Omit<Team, "purse" | "squad" | "overseas" | "initialPurse">[] = [
+  ...TEAMS_TEMPLATE,
+  ...EXTRA_TEAMS_12,
+];
+
+export function getTeamsTemplate(teamCount: 10 | 12 = 10) {
+  return teamCount === 12 ? ALL_TEAMS_TEMPLATE : TEAMS_TEMPLATE;
+}
+
+export function buildTeams(initialPurseCr: number, teamCount: 10 | 12 = 10): Team[] {
   const purseLakhs = initialPurseCr * 100;
-  return TEAMS_TEMPLATE.map(t => ({
+  return getTeamsTemplate(teamCount).map(t => ({
     ...t,
     purse: purseLakhs,
     initialPurse: purseLakhs,
@@ -54,4 +68,6 @@ export const TEAM_LOGO_MAP: Record<string, string> = {
   SRH:  "Original Sunrisers Hyderabad PNG-SVG File Download Free Download.png",
   GT:   "Original Gujarat Titans Logo PNG-SVG File Download Free Download.png",
   LSG:  "Original Lucknow Super Giants PNG-SVG File Download Free Download.png",
+  RPS:  "rps.png",
+  KTK:  "ktk.png",
 };

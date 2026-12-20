@@ -1,6 +1,14 @@
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  flex-shrink: 0;
+}
+
 .container {
   background: var(--card-surface, #12121a);
-  border: 1px solid rgba(168, 85, 247, 0.25);
+  border: 1px solid rgba(14, 165, 233, 0.25);
   border-radius: 16px;
   padding: 12px 14px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
@@ -13,36 +21,63 @@
   overflow: hidden;
 }
 
+.ongoingSetBar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ongoingSetLabel {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold, #f5c542);
+  background: rgba(245, 197, 66, 0.12);
+  border: 1px solid rgba(245, 197, 66, 0.3);
+  padding: 3px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
 .header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 8px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.08));
 }
 
 .titleWrap {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
+  background: rgba(14, 165, 233, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  padding: 4px 12px;
+  border-radius: 8px;
+  box-shadow: 0 0 12px rgba(14, 165, 233, 0.2);
 }
 
 .dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #a855f7;
-  box-shadow: 0 0 10px #a855f7;
+  background: #38bdf8;
+  box-shadow: 0 0 10px #38bdf8;
   display: inline-block;
 }
 
 .title {
   font-family: 'Plus Jakarta Sans', 'Outfit', sans-serif;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 800;
-  letter-spacing: 0.09em;
-  color: var(--text, #ffffff);
+  letter-spacing: 0.1em;
+  color: #7dd3fc;
   line-height: 1;
 }
 
@@ -97,10 +132,10 @@
 }
 
 .playerItem:hover {
-  background: rgba(168, 85, 247, 0.14);
-  border-color: rgba(168, 85, 247, 0.55);
+  background: rgba(14, 165, 233, 0.14);
+  border-color: rgba(14, 165, 233, 0.55);
   transform: translateY(-1px);
-  box-shadow: 0 3px 12px rgba(168, 85, 247, 0.18);
+  box-shadow: 0 3px 12px rgba(14, 165, 233, 0.18);
 }
 
 .slotEmpty {

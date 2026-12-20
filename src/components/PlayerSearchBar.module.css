@@ -4,6 +4,12 @@
   flex-shrink: 0;
 }
 
+.wrapperFull {
+  width: auto;
+  flex: 1;
+  min-width: 0;
+}
+
 .inputRow {
   display: flex;
   align-items: center;
@@ -76,6 +82,11 @@
   overflow-y: auto;
   z-index: 100;
   padding: 4px 0;
+}
+
+.dropdownUp {
+  top: auto;
+  bottom: calc(100% + 6px);
 }
 
 .item {

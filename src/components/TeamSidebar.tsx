@@ -1,7 +1,9 @@
 "use client";
 import React from "react";
 import { Team, TEAM_LOGO_MAP } from "@/data/teams";
-import { formatCr } from "@/data/players";
+import { AuctionPlayer, formatCr } from "@/data/players";
+import { SlidersIcon } from "@/components/Icons";
+import PlayerSearchBar from "@/components/PlayerSearchBar";
 import styles from "./TeamSidebar.module.css";
 
 interface Props {
@@ -10,6 +12,10 @@ interface Props {
   maxOverseas: number;
   leadingTeam: string | null;
   onSelectTeam: (team: Team) => void;
+  auctionPool?: AuctionPlayer[];
+  onJumpToPlayer?: (playerName: string) => void;
+  canJumpToPlayer?: boolean;
+  onOpenFilter?: () => void;
 }
 
 export default function TeamSidebar({
@@ -18,19 +24,54 @@ export default function TeamSidebar({
   maxOverseas,
   leadingTeam,
   onSelectTeam,
+  auctionPool,
+  onJumpToPlayer,
+  canJumpToPlayer = false,
+  onOpenFilter,
 }: Props) {
+  const is12Teams = teams.length > 10;
+  const displayedTeams = is12Teams
+    ? [...teams].sort((a, b) => b.purse - a.purse)
+    : teams;
+
   return (
-    <aside className={styles.sidebar}>
+    <aside className={`${styles.sidebar} ${is12Teams ? styles.sidebar12 : ""}`}>
+      {auctionPool && (canJumpToPlayer || onOpenFilter) && (
+        <div className={styles.sidebarTopSearch}>
+          {canJumpToPlayer && onJumpToPlayer && (
+            <PlayerSearchBar
+              auctionPool={auctionPool}
+              onSelect={onJumpToPlayer}
+              dropUp={false}
+              fullWidth={true}
+            />
+          )}
+          {onOpenFilter && (
+            <button
+              type="button"
+              className={styles.filterBtn}
+              onClick={onOpenFilter}
+              title="Open Player Pool Filters"
+              aria-label="Filter players"
+            >
+              <SlidersIcon size={16} />
+            </button>
+          )}
+        </div>
+      )}
+
       <div className={styles.sidebarHeader}>
         <div className={styles.headerTitleWrap}>
-          <span className={styles.sidebarTitle}>FRANCHISES</span>
-          <span className={styles.teamCount}>10</span>
+          <div className={styles.titleLeftGroup}>
+            <span className={styles.sidebarTitle}>FRANCHISES</span>
+            <span className={styles.sidebarSubInline}>(Click to view squads)</span>
+          </div>
+          <span className={styles.teamCount}>{teams.length}</span>
         </div>
-        <span className={styles.sidebarSub}>CLICK TO VIEW SQUAD</span>
       </div>
 
-      <div className={styles.list}>
-        {teams.map((team) => {
+      <div className={`${styles.list} ${is12Teams ? styles.list12 : ""}`}>
+        {displayedTeams.map((team) => {
           const isLeading = team.id === leadingTeam;
           const pursePercent = Math.max(0, Math.min(100, (team.purse / team.initialPurse) * 100));
 
@@ -61,7 +102,9 @@ export default function TeamSidebar({
 
               {/* Card Middle: Large High-Visibility Purse */}
               <div className={styles.purseWrap}>
-                <span className={styles.purse}>{formatCr(team.purse)}</span>
+                <span className={styles.purse}>
+                  {formatCr(team.purse).replace(/\s*Cr$/i, " C")}
+                </span>
               </div>
 
               {/* Purse meter bar */}
@@ -72,14 +115,29 @@ export default function TeamSidebar({
                 />
               </div>
 
-              {/* Card Bottom: Squad & Overseas Counters */}
+              {/* Card Bottom: Squad & Overseas Counters (single line for 10-team, stacked for 12-team) */}
               <div className={styles.cardBottom}>
-                <span className={styles.metaBadge}>
-                  Sq: <b>{team.squad.length}</b>/{maxSquad}
-                </span>
-                <span className={styles.metaBadge}>
-                  OS: <b>{team.overseas}</b>/{maxOverseas}
-                </span>
+                {is12Teams ? (
+                  <>
+                    <span className={styles.metaBadge}>
+                      <span className={styles.metaTitle}>Sq</span>
+                      <span className={styles.metaVal}><b>{team.squad.length}</b>/{maxSquad}</span>
+                    </span>
+                    <span className={styles.metaBadge}>
+                      <span className={styles.metaTitle}>OS</span>
+                      <span className={styles.metaVal}><b>{team.overseas}</b>/{maxOverseas}</span>
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className={styles.metaBadgeInline}>
+                      Sq: <b>{team.squad.length}</b>/{maxSquad}
+                    </span>
+                    <span className={styles.metaBadgeInline}>
+                      OS: <b>{team.overseas}</b>/{maxOverseas}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           );

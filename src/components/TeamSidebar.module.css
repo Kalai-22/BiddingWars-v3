@@ -13,7 +13,7 @@
 }
 
 .sidebarHeader {
-  padding: 12px 14px 10px;
+  padding: 9px 12px;
   border-bottom: 1px solid var(--border, rgba(15, 23, 42, 0.08));
   display: flex;
   flex-direction: column;
@@ -26,6 +26,23 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
+}
+
+.titleLeftGroup {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sidebarSubInline {
+  font-size: 0.58rem;
+  color: var(--muted, #64748b);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .sidebarTitle {
@@ -116,15 +133,15 @@
 }
 
 .logo {
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
   object-fit: contain;
   flex-shrink: 0;
 }
 
 .teamId {
   font-family: 'Bebas Neue', sans-serif;
-  font-size: 1.15rem;
+  font-size: 1.25rem;
   letter-spacing: 0.05em;
   color: var(--team-color);
   line-height: 1;
@@ -163,6 +180,7 @@
   color: var(--text, #0f172a);
   letter-spacing: 0.03em;
   line-height: 1;
+  white-space: nowrap;
 }
 
 .meter {
@@ -187,6 +205,41 @@
 }
 
 .metaBadge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 1px;
+  font-size: 0.68rem;
+  color: var(--muted, #475569);
+  background: var(--card-subtle, #f1f5f9);
+  border: 1px solid var(--border, rgba(15, 23, 42, 0.06));
+  padding: 3px 4px;
+  border-radius: 5px;
+  white-space: nowrap;
+  line-height: 1.1;
+}
+
+.metaTitle {
+  font-size: 0.56rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.8;
+}
+
+.metaVal {
+  font-size: 0.7rem;
+}
+
+.metaBadge b,
+.metaBadgeInline b {
+  color: var(--text, #0f172a);
+  font-weight: 800;
+}
+
+.metaBadgeInline {
   font-size: 0.68rem;
   color: var(--muted, #475569);
   background: var(--card-subtle, #f1f5f9);
@@ -196,7 +249,116 @@
   white-space: nowrap;
 }
 
-.metaBadge b {
-  color: var(--text, #0f172a);
-  font-weight: 800;
+/* 12-team compact 3x4 layout (only applied when 12 teams are active) */
+.sidebar12 {
+  width: 350px;
+}
+
+.list12 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px;
+  flex: 1;
+  min-height: 0;
+  align-content: start;
+  overflow-y: auto;
+}
+
+.sidebarTopSearch {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  background: var(--card-subtle, rgba(255, 255, 255, 0.02));
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 20;
+}
+
+.sidebarTopSearch input {
+  font-size: 0.9rem;
+  padding: 9px 0;
+}
+
+.filterBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: rgba(14, 165, 233, 0.14);
+  border: 1px solid rgba(14, 165, 233, 0.35);
+  color: #bae6fd;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.filterBtn:hover {
+  background: rgba(14, 165, 233, 0.28);
+  border-color: rgba(14, 165, 233, 0.65);
+  color: #ffffff;
+}
+
+.sidebar12 .teamCard {
+  padding: 10px 8px;
+  gap: 8px;
+  min-height: 0;
+  height: auto;
+  justify-content: space-between;
+  border-top-width: 3px;
+  border-radius: 9px;
+}
+
+.sidebar12 .brandWrap {
+  gap: 6px;
+}
+
+.sidebar12 .logo {
+  width: 24px;
+  height: 24px;
+}
+
+.sidebar12 .teamId {
+  font-size: 1.22rem;
+}
+
+.sidebar12 .purseWrap {
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
+}
+
+.sidebar12 .purse {
+  font-size: 1.52rem;
+  text-align: right;
+  display: block;
+  width: 100%;
+  line-height: 0.95;
+}
+
+.sidebar12 .meter {
+  height: 4px;
+  border-radius: 2px;
+}
+
+.sidebar12 .meterFill {
+  border-radius: 2px;
+}
+
+.sidebar12 .cardBottom {
+  gap: 3px;
+}
+
+.sidebar12 .metaBadge {
+  padding: 3px 3px;
+}
+
+.sidebar12 .metaTitle {
+  font-size: 0.52rem;
+}
+
+.sidebar12 .metaVal {
+  font-size: 0.65rem;
 }

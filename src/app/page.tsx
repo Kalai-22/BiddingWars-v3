@@ -6,6 +6,7 @@ import BidPanel from "@/components/BidPanel";
 import TeamSidebar from "@/components/TeamSidebar";
 import SoldTicker from "@/components/SoldTicker";
 import SquadModal from "@/components/SquadModal";
+import PlayerFilterModal from "@/components/PlayerFilterModal";
 import SoldOverlay from "@/components/SoldOverlay";
 import FinishScreen from "@/components/FinishScreen";
 import PlayerSearchBar from "@/components/PlayerSearchBar";
@@ -23,7 +24,7 @@ import {
   fetchSyncedAuctions,
   createAuctionId,
 } from "@/utils/auctionStorage";
-import { AuctionPlayer } from "@/data/players";
+import { AuctionPlayer, PLAYERS, sortPlayersBySetOrder } from "@/data/players";
 import { Team } from "@/data/teams";
 import styles from "./page.module.css";
 
@@ -58,6 +59,7 @@ export default function AuctionDashboard() {
   } = useAuction();
 
   const [selectedTeamModal, setSelectedTeamModal] = useState<Team | null>(null);
+  const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [userRole, setUserRole] = useState<UserRole | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(true);
@@ -143,10 +145,10 @@ export default function AuctionDashboard() {
     userRole,
   ]);
 
-  // Real-time live polling for Viewer (and Manager) so updates from Auctioneer's device appear automatically
+  // Real-time live polling for Viewer and Manager so updates from Auctioneer's device appear automatically
   useEffect(() => {
     if (!isClientLoaded || !activeAuctionId) return;
-    if (userRole !== "viewer") return;
+    if (userRole !== "viewer" && userRole !== "manager") return;
     if (viewStep !== "stage") return;
 
     let cancelled = false;
@@ -195,32 +197,23 @@ export default function AuctionDashboard() {
     setLastSale(null);
   }, [undoSell]);
 
-  // Next 10 pending players in pool order, but placed in randomized order within those 10
+  // Next 10 pending players, sorted in canonical PLAYERS pool list order so the random draw order isn't spoiled
   const upcomingPlayers = useMemo(() => {
     if (!currentPlayer) return [];
-    // Take exactly the next 10 pending players from the active auction pool
     const next10 = state.auctionPool
       .filter((p) => p.status === "pending" && p.name !== currentPlayer.name)
       .slice(0, 10);
 
-    // Stably shuffle them for the current lot so they don't jump on every keystroke
-    let seed = 0;
-    const seedStr = currentPlayer.name + "_" + state.currentIdx;
-    for (let i = 0; i < seedStr.length; i++) {
-      seed = (seed * 31 + seedStr.charCodeAt(i)) >>> 0;
-    }
-    const pseudoRandom = () => {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      return (seed & 0xffff) / 0x10000;
-    };
-
-    const shuffled = [...next10];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(pseudoRandom() * (i + 1));
-      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-    }
-    return shuffled;
-  }, [currentPlayer?.name, state.currentIdx, state.auctionPool]);
+    const canonicalIndex = new Map(PLAYERS.map((p, idx) => [p.name, idx]));
+    return sortPlayersBySetOrder(next10).sort((a, b) => {
+      const idxA = canonicalIndex.get(a.name);
+      const idxB = canonicalIndex.get(b.name);
+      if (idxA !== undefined && idxB !== undefined) return idxA - idxB;
+      if (idxA !== undefined) return -1;
+      if (idxB !== undefined) return 1;
+      return a.name.localeCompare(b.name);
+    });
+  }, [currentPlayer?.name, state.auctionPool]);
 
   const handleExpire = useCallback(() => {
     setLastSale(null);
@@ -449,22 +442,18 @@ export default function AuctionDashboard() {
       {/* Top Header */}
       <header className={styles.header}>
         <div className={styles.headerLeft}>
-          <button
-            type="button"
-            className={styles.headerBackBtn}
-            onClick={() => setViewStep("hub")}
-            title="Back to Auction Hub"
-          >
-            <ArrowLeftIcon size={18} />
-          </button>
-          <img src="/bidding-wars-logo.jpg" alt="BIDDING WARS" className={styles.headerLogo} />
-          <div>
-            <h1 className={styles.headerTitle}>BIDDING WARS</h1>
-            <span className={styles.headerSub}>Cricket&apos;s Craziest Auction Ride</span>
-          </div>
+          <img
+            src="/bidding-wars-wordmark.png"
+            alt="BIDDING WARS"
+            className={styles.headerWordmark}
+          />
         </div>
 
-        <div className={styles.headerCenter}>
+        <div
+          className={`${styles.headerCenter} ${
+            state.teams.length > 10 ? styles.headerCenter12 : styles.headerCenter10
+          }`}
+        >
           <div className={styles.counterBox}>
             <span className={styles.counterLabel}>LOT</span>
             <span className={styles.counterVal}>
@@ -472,50 +461,16 @@ export default function AuctionDashboard() {
               <span className={styles.counterTotal}> / {state.auctionPool.length}</span>
             </span>
           </div>
-          <div className={styles.setTag}>
-            {currentPlayer?.set || "SET 1"}
-          </div>
         </div>
 
-        {/* Player search bar — only shown for Auctioneer during active bidding */}
-        {userRole === "auctioneer" && (state.phase === "bidding" || state.phase === "sold-anim" || state.phase === "unsold-anim") && (
-          <PlayerSearchBar
-            auctionPool={state.auctionPool}
-            onSelect={jumpToPlayer}
-          />
-        )}
-
         <div className={styles.headerRight}>
-          {userRole && (
-            <div
-              className={`${styles.rolePill} ${
-                userRole === "auctioneer"
-                  ? styles.rolePillAuctioneer
-                  : userRole === "manager"
-                  ? styles.rolePillManager
-                  : styles.rolePillViewer
-              }`}
-              title={`Current Authorization: ${userRole.toUpperCase()}`}
-            >
-              {userRole === "auctioneer" ? (
-                <GavelIcon size={14} />
-              ) : userRole === "manager" ? (
-                <SettingsIcon size={14} />
-              ) : (
-                <EyeIcon size={14} />
-              )}
-              <span>{userRole.toUpperCase()}</span>
-            </div>
-          )}
-
           <button
-            className={styles.switchRoleBtn}
-            onClick={() => {
-              setIsAuthModalOpen(true);
-            }}
-            title="Switch Authorization Level (Auctioneer / Manager / Viewer)"
+            type="button"
+            className={styles.goBackBtn}
+            onClick={() => setViewStep("hub")}
+            title="Go Back to Auction Hub"
           >
-            Switch Role
+            Go Back
           </button>
 
           {userRole !== "viewer" && (
@@ -525,7 +480,6 @@ export default function AuctionDashboard() {
               title="Open Settings"
             >
               <SettingsIcon className={styles.settingsGearIcon} size={18} />
-              <span className={styles.settingsLabel}>Settings</span>
             </button>
           )}
         </div>
@@ -539,6 +493,15 @@ export default function AuctionDashboard() {
           maxOverseas={state.config.maxOverseas}
           leadingTeam={state.leadingTeam}
           onSelectTeam={(team) => setSelectedTeamModal(team)}
+          auctionPool={state.auctionPool}
+          onJumpToPlayer={jumpToPlayer}
+          canJumpToPlayer={
+            userRole === "auctioneer" &&
+            (state.phase === "bidding" ||
+              state.phase === "sold-anim" ||
+              state.phase === "unsold-anim")
+          }
+          onOpenFilter={() => setIsFilterModalOpen(true)}
         />
 
         {/* Main Auction Stage */}
@@ -609,6 +572,20 @@ export default function AuctionDashboard() {
         />
       )}
 
+      {/* Player Pool Filter Modal */}
+      <PlayerFilterModal
+        isOpen={isFilterModalOpen}
+        auctionPool={state.auctionPool}
+        canPickPlayer={
+          userRole === "auctioneer" &&
+          (state.phase === "bidding" ||
+            state.phase === "sold-anim" ||
+            state.phase === "unsold-anim")
+        }
+        onSelectPlayer={jumpToPlayer}
+        onClose={() => setIsFilterModalOpen(false)}
+      />
+
       {/* Auction Settings, NLE Presets & Excel Player Pool Modal */}
       <SettingsModal
         isOpen={isSettingsOpen}
@@ -632,6 +609,10 @@ export default function AuctionDashboard() {
         onRemovePlayer={removePlayer}
         onLoadPreset={loadPresetPool}
         userRole={userRole || "auctioneer"}
+        onSwitchRole={() => {
+          setIsSettingsOpen(false);
+          setIsAuthModalOpen(true);
+        }}
       />
 
       {/* Initial Entry Check & Authorization Level Modal */}

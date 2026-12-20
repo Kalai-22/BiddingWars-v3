@@ -14,7 +14,7 @@
 .fullPageOverlay {
   min-height: 100vh;
   width: 100%;
-  background: radial-gradient(circle at 18% 0%, rgba(168, 85, 247, 0.16) 0%, #09090d 45%, #050508 100%);
+  background: radial-gradient(circle at 18% 0%, rgba(14, 165, 233, 0.16) 0%, #09090d 45%, #050508 100%);
   display: flex;
   align-items: stretch;
   justify-content: center;
@@ -28,14 +28,14 @@
 
 .modal {
   background: var(--modal-bg, #101018);
-  border: 1px solid var(--border-strong, rgba(168, 85, 247, 0.3));
+  border: 1px solid var(--border-strong, rgba(14, 165, 233, 0.3));
   border-radius: 20px;
   width: min(1180px, 98vw);
   height: min(88vh, 880px);
   display: flex;
   flex-direction: column;
   position: relative;
-  box-shadow: 0 25px 70px rgba(0, 0, 0, 0.65), 0 0 36px var(--neon-purple-glow, rgba(168, 85, 247, 0.22));
+  box-shadow: 0 25px 70px rgba(0, 0, 0, 0.65), 0 0 36px var(--neon-purple-glow, rgba(14, 165, 233, 0.22));
   overflow: hidden;
   color: var(--text, #f8fafc);
   animation: scaleUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
@@ -43,7 +43,7 @@
 
 .fullPageModal {
   background: var(--modal-bg, #101018);
-  border: 1px solid var(--border-strong, rgba(168, 85, 247, 0.3));
+  border: 1px solid var(--border-strong, rgba(14, 165, 233, 0.3));
   border-radius: 22px;
   width: min(1240px, 100%);
   min-height: calc(100vh - 40px);
@@ -51,7 +51,7 @@
   display: flex;
   flex-direction: column;
   position: relative;
-  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.78), 0 0 42px rgba(168, 85, 247, 0.16);
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.78), 0 0 42px rgba(14, 165, 233, 0.16);
   overflow: hidden;
   color: var(--text, #f8fafc);
 }
@@ -82,8 +82,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--neon-purple-light, #c084fc);
-  filter: drop-shadow(0 2px 8px var(--neon-purple-glow, rgba(168, 85, 247, 0.4)));
+  color: var(--neon-purple-light, #38bdf8);
+  filter: drop-shadow(0 2px 8px var(--neon-purple-glow, rgba(14, 165, 233, 0.4)));
 }
 
 .title {
@@ -126,8 +126,8 @@
 }
 
 .headerGhostBtn:hover {
-  background: rgba(168, 85, 247, 0.16);
-  border-color: rgba(168, 85, 247, 0.45);
+  background: rgba(14, 165, 233, 0.16);
+  border-color: rgba(14, 165, 233, 0.45);
   color: #ffffff;
 }
 
@@ -147,13 +147,13 @@
 }
 
 .backIconBtn:hover {
-  background: rgba(168, 85, 247, 0.18);
-  border-color: rgba(168, 85, 247, 0.5);
+  background: rgba(14, 165, 233, 0.18);
+  border-color: rgba(14, 165, 233, 0.5);
   color: #ffffff;
 }
 
 .launchAuctionBtn {
-  background: linear-gradient(135deg, #a855f7 0%, #7e22ce 100%);
+  background: linear-gradient(135deg, #0ea5e9 0%, #0369a1 100%);
   border: none;
   color: #ffffff;
   border-radius: 10px;
@@ -161,7 +161,7 @@
   font-size: 0.88rem;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 4px 16px rgba(168, 85, 247, 0.38);
+  box-shadow: 0 4px 16px rgba(14, 165, 233, 0.38);
   transition: all 0.2s;
 }
 
@@ -230,10 +230,10 @@
 }
 
 .tabActive {
-  background: rgba(168, 85, 247, 0.15) !important;
-  border-color: #a855f7 !important;
-  color: #e9d5ff !important;
-  box-shadow: 0 2px 12px rgba(168, 85, 247, 0.22);
+  background: rgba(14, 165, 233, 0.15) !important;
+  border-color: #0ea5e9 !important;
+  color: #bae6fd !important;
+  box-shadow: 0 2px 12px rgba(14, 165, 233, 0.22);
 }
 
 .tabCount {
@@ -584,9 +584,9 @@
 }
 
 .statusRetained {
-  color: #8b5cf6;
-  background: rgba(139, 92, 246, 0.12);
-  border: 1px solid rgba(139, 92, 246, 0.3);
+  color: #3b82f6;
+  background: rgba(59, 130, 246, 0.12);
+  border: 1px solid rgba(59, 130, 246, 0.3);
 }
 
 .teamTag {
@@ -857,8 +857,8 @@
   justify-content: space-between;
   gap: 10px;
   padding: 9px 14px;
-  background: rgba(168, 85, 247, 0.06);
-  border: 1px solid rgba(168, 85, 247, 0.25);
+  background: rgba(14, 165, 233, 0.06);
+  border: 1px solid rgba(14, 165, 233, 0.25);
   border-radius: 12px;
   flex-wrap: wrap;
 }
@@ -885,7 +885,7 @@
 }
 
 .compactPresetSelect:focus {
-  border-color: #a855f7;
+  border-color: #0ea5e9;
 }
 
 .compactActionBtn {
@@ -895,7 +895,7 @@
   padding: 6px 11px;
   border-radius: 8px;
   border: none;
-  background: linear-gradient(135deg, #a855f7 0%, #7e22ce 100%);
+  background: linear-gradient(135deg, #0ea5e9 0%, #0369a1 100%);
   color: #ffffff;
   font-size: 0.76rem;
   font-weight: 700;
@@ -957,7 +957,7 @@
 }
 
 .compactSaveInput:focus {
-  border-color: #a855f7;
+  border-color: #0ea5e9;
 }
 
 .compactSaveBtn {
@@ -966,16 +966,16 @@
   gap: 5px;
   padding: 6px 11px;
   border-radius: 8px;
-  border: 1px solid rgba(168, 85, 247, 0.4);
-  background: rgba(168, 85, 247, 0.16);
-  color: #e9d5ff;
+  border: 1px solid rgba(14, 165, 233, 0.4);
+  background: rgba(14, 165, 233, 0.16);
+  color: #bae6fd;
   font-size: 0.76rem;
   font-weight: 700;
   cursor: pointer;
 }
 
 .compactSaveBtn:hover:not(:disabled) {
-  background: rgba(168, 85, 247, 0.28);
+  background: rgba(14, 165, 233, 0.28);
 }
 
 .uploadExcelBtn {
@@ -1839,9 +1839,9 @@
   font-size: 0.68rem;
   font-weight: 800;
   letter-spacing: 0.04em;
-  background: rgba(139, 92, 246, 0.16);
-  color: #a78bfa;
-  border: 1px solid rgba(139, 92, 246, 0.35);
+  background: rgba(59, 130, 246, 0.16);
+  color: #60a5fa;
+  border: 1px solid rgba(59, 130, 246, 0.35);
 }
 
 .typeRtmBadge {
@@ -2024,7 +2024,7 @@
 }
 
 .confirmRetainBtn {
-  background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
   color: #ffffff;
   border: none;
   border-radius: 8px;
@@ -2040,7 +2040,7 @@
 
 .confirmRetainBtn:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 4px 15px rgba(139, 92, 246, 0.4);
+  box-shadow: 0 4px 15px rgba(59, 130, 246, 0.4);
 }
 
 /* Edit Player in Pool List */
@@ -2291,9 +2291,9 @@
 }
 
 .rtmBadgeAllowed {
-  background: rgba(168, 85, 247, 0.15);
-  border: 1px solid rgba(168, 85, 247, 0.35);
-  color: #c084fc;
+  background: rgba(14, 165, 233, 0.15);
+  border: 1px solid rgba(14, 165, 233, 0.35);
+  color: #38bdf8;
   padding: 2px 7px;
   border-radius: 4px;
   font-weight: 800;

@@ -1,5 +1,5 @@
 import * as XLSX from "xlsx";
-import { TEAMS_TEMPLATE } from "@/data/teams";
+import { ALL_TEAMS_TEMPLATE } from "@/data/teams";
 import { AuctionPlayer } from "@/data/players";
 
 export interface ParsedRetentionRow {
@@ -128,11 +128,11 @@ function resolveTeamId(rawTeam: unknown): string | null {
   const v = String(rawTeam ?? "").trim();
   if (!v) return null;
   const upper = v.toUpperCase();
-  const byId = TEAMS_TEMPLATE.find((t) => t.id.toUpperCase() === upper);
+  const byId = ALL_TEAMS_TEMPLATE.find((t) => t.id.toUpperCase() === upper);
   if (byId) return byId.id;
 
   const lower = v.toLowerCase();
-  const byName = TEAMS_TEMPLATE.find(
+  const byName = ALL_TEAMS_TEMPLATE.find(
     (t) =>
       t.name.toLowerCase() === lower ||
       t.name.toLowerCase().includes(lower) ||

@@ -7,9 +7,16 @@ import styles from "./PlayerSearchBar.module.css";
 interface Props {
   auctionPool: AuctionPlayer[];
   onSelect: (playerName: string) => void;
+  dropUp?: boolean;
+  fullWidth?: boolean;
 }
 
-export default function PlayerSearchBar({ auctionPool, onSelect }: Props) {
+export default function PlayerSearchBar({
+  auctionPool,
+  onSelect,
+  dropUp = false,
+  fullWidth = false,
+}: Props) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -44,7 +51,10 @@ export default function PlayerSearchBar({ auctionPool, onSelect }: Props) {
   }, []);
 
   return (
-    <div className={styles.wrapper} ref={containerRef}>
+    <div
+      className={`${styles.wrapper} ${fullWidth ? styles.wrapperFull : ""}`}
+      ref={containerRef}
+    >
       <div className={styles.inputRow}>
         <SearchIcon className={styles.icon} size={15} />
         <input
@@ -83,7 +93,7 @@ export default function PlayerSearchBar({ auctionPool, onSelect }: Props) {
       </div>
 
       {open && filtered.length > 0 && (
-        <ul className={styles.dropdown}>
+        <ul className={`${styles.dropdown} ${dropUp ? styles.dropdownUp : ""}`}>
           {filtered.slice(0, 12).map((p) => (
             <li
               key={p.name}

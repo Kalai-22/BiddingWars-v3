@@ -255,6 +255,7 @@ export default function SettingsModal({
         maxRetentions: Number(preMaxRetentions) || 5,
         rtmEnabled: isRtmOn,
         maxRtm: rtmBaseNum,
+        teamCount: config?.teamCount ?? 10,
       });
       setConfigFeedback("Pre-Auction Settings updated and applied successfully!");
       setTimeout(() => setConfigFeedback(null), 3500);
@@ -809,9 +810,14 @@ export default function SettingsModal({
           </div>
 
           <div className={styles.headerRight}>
-            {fullPage && onSwitchRole && (
-              <button type="button" className={styles.headerGhostBtn} onClick={onSwitchRole}>
-                Switch Role
+            {onSwitchRole && (
+              <button
+                type="button"
+                className={styles.headerGhostBtn}
+                onClick={onSwitchRole}
+                title={`Current Role: ${(userRole || "auctioneer").toUpperCase()} — Click to switch`}
+              >
+                {(userRole || "auctioneer").toUpperCase()} • Switch Role
               </button>
             )}
             {fullPage && onStartAuction && userRole === "auctioneer" && (
@@ -1152,7 +1158,7 @@ export default function SettingsModal({
                 Pending: <b>{allPlayers.filter((p) => p.status === "pending").length}</b>
               </span>
               <span>•</span>
-              <span style={{ color: "#8b5cf6" }}>
+              <span style={{ color: "#3b82f6" }}>
                 Retained: <b>{allPlayers.filter((p) => p.status === "retained").length}</b>
               </span>
             </div>
@@ -1658,7 +1664,7 @@ export default function SettingsModal({
                               <b>{retainedCount}</b> / {preRetentionsEnabled ? preMaxRetentions : 0}
                             </td>
                             <td>
-                              <span style={{ color: unusedRet > 0 ? "#c084fc" : "var(--muted)", fontWeight: 700 }}>
+                              <span style={{ color: unusedRet > 0 ? "#38bdf8" : "var(--muted)", fontWeight: 700 }}>
                                 {unusedRet}
                               </span>
                             </td>

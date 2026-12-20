@@ -126,6 +126,32 @@ export function sortPlayersBySetOrder(players: AuctionPlayer[]): AuctionPlayer[]
   return indexed.map((item) => item.p);
 }
 
+/**
+ * Groups players into canonical set order and shuffles players randomly within each set.
+ */
+export function shufflePlayersWithinSet(players: AuctionPlayer[]): AuctionPlayer[] {
+  const ordered = sortPlayersBySetOrder(players);
+  const result: AuctionPlayer[] = [];
+  let i = 0;
+
+  while (i < ordered.length) {
+    const currentSet = ordered[i].set || "";
+    let j = i + 1;
+    while (j < ordered.length && (ordered[j].set || "") === currentSet) {
+      j++;
+    }
+    const group = ordered.slice(i, j);
+    for (let k = group.length - 1; k > 0; k--) {
+      const r = Math.floor(Math.random() * (k + 1));
+      [group[k], group[r]] = [group[r], group[k]];
+    }
+    result.push(...group);
+    i = j;
+  }
+
+  return result;
+}
+
 export const PLAYERS: AuctionPlayer[] = [
   {
     "name": "KL Rahul",

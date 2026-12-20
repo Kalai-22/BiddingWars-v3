@@ -22,13 +22,20 @@ export default function UpcomingPlayers({
   const col2 = slots.slice(5, 10);
 
   return (
-    <div className={styles.container}>
-      <div className={styles.header}>
-        <div className={styles.titleWrap}>
-          <span className={styles.dot} />
-          <span className={styles.title}>UPCOMING PLAYERS</span>
+    <div className={styles.wrapper}>
+      {currentSet && (
+        <div className={styles.ongoingSetBar}>
+          <span className={styles.ongoingSetLabel}>ONGOING SET - {currentSet}</span>
         </div>
-      </div>
+      )}
+
+      <div className={styles.container}>
+        <div className={styles.header}>
+          <div className={styles.titleWrap}>
+            <span className={styles.dot} />
+            <span className={styles.title}>UPCOMING PLAYERS</span>
+          </div>
+        </div>
 
       <div className={styles.columnsWrap}>
         {/* Column 1 (Slots 1 to 5) */}
@@ -64,6 +71,7 @@ export default function UpcomingPlayers({
             </div>
           ))}
         </div>
+      </div>
       </div>
     </div>
   );

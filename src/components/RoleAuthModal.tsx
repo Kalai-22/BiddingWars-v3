@@ -125,7 +125,7 @@ export default function RoleAuthModal({ isOpen, currentRole, onSelectRole, onClo
                     <span className={`${styles.roleTag} ${styles.tagManager}`}>General Settings</span>
                   </div>
                   <span className={styles.roleDesc}>
-                    Controls &quot;General Settings&quot; (theme, accelerated round, unsold reports &amp; sold edits).
+                    View live auction &amp; control &quot;General Settings&quot; (theme, accelerated round, unsold reports &amp; sold edits).
                   </span>
                 </div>
               </div>

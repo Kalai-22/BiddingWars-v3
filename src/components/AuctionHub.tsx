@@ -235,14 +235,24 @@ export default function AuctionHub({
                         </button>
                       )}
                       {userRole === "manager" && (
-                        <button
-                          type="button"
-                          className={styles.primaryBtn}
-                          onClick={() => onOpenManagerGeneralSettings(rec)}
-                        >
-                          <SettingsIcon size={14} />
-                          <span>General Settings</span>
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            className={styles.secondaryBtn}
+                            onClick={() => onOpenManagerGeneralSettings(rec)}
+                          >
+                            <SettingsIcon size={14} />
+                            <span>General Settings</span>
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.primaryBtn}
+                            onClick={() => onResumeAuction(rec, "stage")}
+                          >
+                            <PlayIcon size={14} />
+                            <span>View Auction</span>
+                          </button>
+                        </>
                       )}
                       {userRole === "auctioneer" && (
                         <>
