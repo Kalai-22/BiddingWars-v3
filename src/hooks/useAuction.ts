@@ -71,7 +71,7 @@ type Action =
   | { type: "UNSOLD" }
   | { type: "NEXT" }
   | { type: "FINISH" }
-  | { type: "RESET" }
+  | { type: "RESET"; preserveSettings?: boolean }
   | { type: "LOAD"; state: AuctionState }
   | { type: "JUMP_TO_PLAYER"; playerName: string }
   | { type: "UNDO_SELL" }
@@ -1164,6 +1164,73 @@ function reducer(state: AuctionState, action: Action): AuctionState {
       return { ...state, phase: "finished" };
 
     case "RESET": {
+      if (action.preserveSettings) {
+        const cfg = state.config;
+        const baseTeams = buildTeams(cfg.initialPurseCr, cfg.teamCount ?? 10);
+        const retMap = cfg.retentionsEnabled ? state.retentions || {} : {};
+        const retainedNames = new Set(Object.values(retMap).flat());
+
+        // Reset sold/unsold players back to pending; keep retained players if retentions are enabled
+        const resetAll = state.allPlayers.map((p) => {
+          if (cfg.retentionsEnabled && retainedNames.has(p.name)) {
+            const teamId = Object.keys(retMap).find((tId) =>
+              (retMap[tId] || []).includes(p.name)
+            );
+            return {
+              ...p,
+              status: "retained" as const,
+              soldTo: teamId || p.soldTo,
+              isRtm: false,
+            };
+          }
+          return {
+            ...p,
+            status: "pending" as const,
+            soldTo: undefined,
+            soldFor: undefined,
+            isRtm: undefined,
+          };
+        });
+
+        // Rebuild teams with only retained players (if any) and full remaining purse
+        const resetTeams = baseTeams.map((baseTeam) => {
+          const prevTeam = state.teams.find((t) => t.id === baseTeam.id);
+          const retainedEntries = cfg.retentionsEnabled
+            ? (prevTeam?.squad || []).filter((s) => s.isRetained)
+            : [];
+          const retainedSpent = retainedEntries.reduce((acc, s) => acc + s.amount, 0);
+          const overseasCount = retainedEntries.filter((s) => s.overseas).length;
+          return {
+            ...baseTeam,
+            purse: Math.max(0, baseTeam.initialPurse - retainedSpent),
+            squad: retainedEntries,
+            overseas: overseasCount,
+            rtmUsed: 0,
+          };
+        });
+
+        const resetPool = shufflePlayersWithinSet(
+          resetAll.filter((p) => p.status !== "retained")
+        );
+
+        return {
+          ...state,
+          phase: "bidding",
+          allPlayers: resetAll,
+          auctionPool: resetPool,
+          currentIdx: 0,
+          currentBid: resetPool[0]?.basePrice ?? 20,
+          leadingTeam: null,
+          teams: resetTeams,
+          lastSoldPlayer: null,
+          lastSoldTeam: null,
+          retentions: retMap,
+          soldHistory: [],
+          isLiveStarted: true,
+          isSetShuffled: true,
+        };
+      }
+
       if (typeof window !== "undefined") {
         try {
           localStorage.removeItem("ipl_auction_v3");
@@ -1228,9 +1295,11 @@ export function useAuction() {
   const markUnsold = useCallback(() => dispatch({ type: "UNSOLD" }), []);
   const next = useCallback(() => dispatch({ type: "NEXT" }), []);
   const finish = useCallback(() => dispatch({ type: "FINISH" }), []);
-  const reset = useCallback(() => {
-    if (typeof window !== "undefined") localStorage.removeItem(SAVE_KEY);
-    dispatch({ type: "RESET" });
+  const reset = useCallback((preserveSettings?: boolean) => {
+    if (!preserveSettings && typeof window !== "undefined") {
+      localStorage.removeItem(SAVE_KEY);
+    }
+    dispatch({ type: "RESET", preserveSettings });
   }, []);
   const jumpToPlayer = useCallback(
     (playerName: string) => dispatch({ type: "JUMP_TO_PLAYER", playerName }),

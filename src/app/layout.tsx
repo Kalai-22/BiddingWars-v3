@@ -5,8 +5,9 @@ export const metadata: Metadata = {
   title: "BIDDING WARS - Cricket's Craziest Auction Ride",
   description: "Cricket's Craziest Auction Ride - Official Live Auction Dashboard",
   icons: {
-    icon: "/favicon.ico",
-    apple: "/logo.jpg",
+    icon: "/icon.png",
+    shortcut: "/favicon.ico",
+    apple: "/icon.png",
   },
 };
 

@@ -73,7 +73,10 @@ export default function TeamSidebar({
       <div className={`${styles.list} ${is12Teams ? styles.list12 : ""}`}>
         {displayedTeams.map((team) => {
           const isLeading = team.id === leadingTeam;
-          const pursePercent = Math.max(0, Math.min(100, (team.purse / team.initialPurse) * 100));
+          const squadPercent =
+            maxSquad > 0
+              ? Math.max(0, Math.min(100, (team.squad.length / maxSquad) * 100))
+              : 0;
 
           return (
             <div
@@ -107,11 +110,11 @@ export default function TeamSidebar({
                 </span>
               </div>
 
-              {/* Purse meter bar */}
+              {/* Squad progress meter bar */}
               <div className={styles.meter}>
                 <div
                   className={styles.meterFill}
-                  style={{ width: `${pursePercent}%`, backgroundColor: team.color }}
+                  style={{ width: `${squadPercent}%`, backgroundColor: team.color }}
                 />
               </div>
 

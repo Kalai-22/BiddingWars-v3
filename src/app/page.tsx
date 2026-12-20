@@ -379,7 +379,7 @@ export default function AuctionDashboard() {
         onRetainPlayer={retainPlayer}
         onBulkRetainPlayers={bulkRetainPlayers}
         onUpdatePlayer={updatePlayer}
-        onReset={reset}
+        onReset={() => reset(true)}
         onFinish={finish}
         onJumpToPlayer={(name) => {
           jumpToPlayer(name);
@@ -602,7 +602,7 @@ export default function AuctionDashboard() {
         onRetainPlayer={retainPlayer}
         onBulkRetainPlayers={bulkRetainPlayers}
         onUpdatePlayer={updatePlayer}
-        onReset={reset}
+        onReset={() => reset(true)}
         onFinish={finish}
         onJumpToPlayer={jumpToPlayer}
         onAddPlayer={addPlayer}

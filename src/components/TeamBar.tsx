@@ -18,7 +18,10 @@ export default function TeamBar({ teams, maxSquad, maxOverseas, leadingTeam, onS
       <div className={styles.container}>
         {teams.map((team) => {
           const isLeading = team.id === leadingTeam;
-          const pursePercent = Math.max(0, Math.min(100, (team.purse / team.initialPurse) * 100));
+          const squadPercent =
+            maxSquad > 0
+              ? Math.max(0, Math.min(100, (team.squad.length / maxSquad) * 100))
+              : 0;
 
           return (
             <div
@@ -44,7 +47,7 @@ export default function TeamBar({ teams, maxSquad, maxOverseas, leadingTeam, onS
               <div className={styles.meter}>
                 <div
                   className={styles.meterFill}
-                  style={{ width: `${pursePercent}%`, backgroundColor: team.color }}
+                  style={{ width: `${squadPercent}%`, backgroundColor: team.color }}
                 />
               </div>
 
