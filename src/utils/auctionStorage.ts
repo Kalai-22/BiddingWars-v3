@@ -127,6 +127,36 @@ export async function fetchSyncedAuctions(readOnly = false): Promise<{
   }
 }
 
+export async function fetchSingleAuctionIfChanged(
+  id: string,
+  sinceUpdatedAt: number
+): Promise<{
+  unchanged: boolean;
+  auction?: StoredAuctionRecord | null;
+  storageMode: string;
+}> {
+  try {
+    const res = await fetch(
+      `/api/auctions?id=${encodeURIComponent(id)}&since=${sinceUpdatedAt}`,
+      { cache: "no-store" }
+    );
+    if (!res.ok) {
+      return { unchanged: true, storageMode: "local-only" };
+    }
+    const data = await res.json();
+    if (data?.unchanged) {
+      return { unchanged: true, storageMode: data?.storageMode || "cloud-kv" };
+    }
+    return {
+      unchanged: false,
+      auction: data?.auction ?? null,
+      storageMode: data?.storageMode || "cloud-kv",
+    };
+  } catch {
+    return { unchanged: true, storageMode: "local-only" };
+  }
+}
+
 export function createAuctionId(): string {
   return `auc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }

@@ -22,6 +22,7 @@ import {
   upsertStoredAuction,
   syncUpsertAuction,
   fetchSyncedAuctions,
+  fetchSingleAuctionIfChanged,
   createAuctionId,
 } from "@/utils/auctionStorage";
 import { AuctionPlayer, PLAYERS, sortPlayersBySetOrder } from "@/data/players";
@@ -115,24 +116,30 @@ export default function AuctionDashboard() {
     });
   }, [isClientLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Persist active auction changes into multi-auction storage (Auctioneer / Manager only)
+  const lastSyncedUpdatedAtRef = React.useRef<number>(0);
+
+  // Persist active auction changes into multi-auction storage
+  // Only Auctioneer pushes during live stage; Manager only pushes when editing in manager-settings
   useEffect(() => {
     if (!isClientLoaded || !activeAuctionId) return;
     if (userRole === "viewer") return;
+    if (userRole === "manager" && viewStep !== "manager-settings") return;
     if (!isLiveAuctionActive && state.phase !== "finished") return;
+    const now = Date.now();
     const record: StoredAuctionRecord = {
       id: activeAuctionId,
       title: activeAuctionTitle,
       format: activeAuctionFormat,
       status: state.phase === "finished" ? "completed" : "live",
       createdAt: activeCreatedAt,
-      updatedAt: Date.now(),
+      updatedAt: now,
       state,
     };
+    lastSyncedUpdatedAtRef.current = now;
     upsertStoredAuction(record);
     const timer = setTimeout(() => {
       syncUpsertAuction(record);
-    }, 150);
+    }, 50);
     return () => clearTimeout(timer);
   }, [
     isClientLoaded,
@@ -143,25 +150,40 @@ export default function AuctionDashboard() {
     state,
     isLiveAuctionActive,
     userRole,
+    viewStep,
   ]);
 
-  // Real-time live polling for Viewer and Manager so updates from Auctioneer's device appear automatically
+  // Real-time live polling for Viewer and Manager with delta-check (only updates when updatedAt changes)
   useEffect(() => {
     if (!isClientLoaded || !activeAuctionId) return;
     if (userRole !== "viewer" && userRole !== "manager") return;
     if (viewStep !== "stage") return;
 
     let cancelled = false;
+    let inFlight = false;
+
     const poll = async () => {
-      const { auctions } = await fetchSyncedAuctions(true);
-      if (cancelled) return;
-      const latest = auctions.find((a) => a.id === activeAuctionId);
-      if (latest?.state) {
-        loadState(latest.state);
+      if (cancelled || inFlight) return;
+      inFlight = true;
+      try {
+        const res = await fetchSingleAuctionIfChanged(
+          activeAuctionId,
+          lastSyncedUpdatedAtRef.current
+        );
+        if (cancelled || res.unchanged || !res.auction?.state) return;
+        const nextUpdatedAt = res.auction.updatedAt || 0;
+        if (nextUpdatedAt > lastSyncedUpdatedAtRef.current) {
+          lastSyncedUpdatedAtRef.current = nextUpdatedAt;
+          upsertStoredAuction(res.auction);
+          loadState(res.auction.state);
+        }
+      } finally {
+        inFlight = false;
       }
     };
 
-    const interval = setInterval(poll, 2000);
+    poll();
+    const interval = setInterval(poll, 500);
     return () => {
       cancelled = true;
       clearInterval(interval);

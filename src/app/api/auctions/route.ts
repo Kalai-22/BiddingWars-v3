@@ -81,12 +81,36 @@ async function writeAll(records: any[]): Promise<void> {
   await fs.writeFile(filePath, JSON.stringify(records, null, 2), "utf-8");
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const id = req.nextUrl.searchParams.get("id");
+  const sinceRaw = req.nextUrl.searchParams.get("since");
+  const storageMode = getStorageMode();
   const auctions = await readAll();
+
+  if (id) {
+    const found = auctions.find((a) => a.id === id);
+    if (!found) {
+      return NextResponse.json({ auction: null, unchanged: false, storageMode });
+    }
+    const since = sinceRaw ? Number(sinceRaw) : 0;
+    if (since > 0 && (found.updatedAt || 0) <= since) {
+      return NextResponse.json({
+        unchanged: true,
+        updatedAt: found.updatedAt || 0,
+        storageMode,
+      });
+    }
+    return NextResponse.json({
+      unchanged: false,
+      auction: found,
+      storageMode,
+    });
+  }
+
   auctions.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   return NextResponse.json({
     auctions,
-    storageMode: getStorageMode(),
+    storageMode,
   });
 }
 
