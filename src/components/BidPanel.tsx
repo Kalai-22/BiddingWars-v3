@@ -164,8 +164,12 @@ export default function BidPanel({
       {/* Selling Section (at top for both 10-team 2x5 and 12-team 3x4) */}
       <div className={styles.sellingSection12}>
         <div className={styles.bidAndTeamRow12}>
-          {/* Left Boundary: Highlighted Pulsating Final Bid Capsule + Base/RTM/Entered/Selected */}
+          {/* Left Boundary: Base + Pulsating Final Bid Capsule + RTM + Divider + Entered/Selected */}
           <div className={`${styles.customBidControl} ${styles.customBidControl12}`}>
+            <div className={styles.basePriceCentered}>
+              Base: <b>{formatCr(basePrice)}</b>
+            </div>
+
             <div className={styles.finalBidCapsule}>
               <div className={styles.customBidHeader12}>
                 <span className={styles.customBidTitle}>FINAL BID AMOUNT</span>
@@ -188,47 +192,43 @@ export default function BidPanel({
               </div>
             </div>
 
-            <div className={styles.nextBidBanner12}>
-              <div className={styles.basePriceCentered}>
-                Base: <b>{formatCr(basePrice)}</b>
-              </div>
+            <label
+              className={`${styles.rtmWrap} ${isRtmDisabled || !isAuctioneer ? styles.rtmDisabled : ""} ${isRtm && !isRtmDisabled && isAuctioneer ? styles.rtmActive : ""}`}
+              title={
+                !isAuctioneer
+                  ? "Bidding gavel is operated by the Auctioneer"
+                  : !rtmEnabled
+                  ? "RTM is disabled in Pre-Auction Settings"
+                  : !selectedTeam
+                  ? "Select a franchise on the right to enable RTM"
+                  : teamMaxRtm === 0
+                  ? `${selectedTeam} has 0 RTM cards available (full retentions used)`
+                  : hasExhaustedRtm
+                  ? `${selectedTeam} has used all ${teamMaxRtm} RTM cards`
+                  : `Right to Match (${selectedTeam}: ${teamMaxRtm - rtmUsed} of ${teamMaxRtm} RTM cards left)`
+              }
+            >
+              <input
+                type="checkbox"
+                className={styles.rtmCheckbox}
+                checked={isRtm && !isRtmDisabled && isAuctioneer}
+                disabled={isRtmDisabled || !isAuctioneer}
+                onChange={(e) => setIsRtm(e.target.checked)}
+              />
+              <span className={styles.rtmText}>
+                RTM
+                {selectedTeam && rtmEnabled && (
+                  <span className={styles.rtmCountBadge}>
+                    {Math.max(0, teamMaxRtm - rtmUsed)} left
+                  </span>
+                )}
+              </span>
+            </label>
 
-              <label
-                className={`${styles.rtmWrap} ${isRtmDisabled || !isAuctioneer ? styles.rtmDisabled : ""} ${isRtm && !isRtmDisabled && isAuctioneer ? styles.rtmActive : ""}`}
-                title={
-                  !isAuctioneer
-                    ? "Bidding gavel is operated by the Auctioneer"
-                    : !rtmEnabled
-                    ? "RTM is disabled in Pre-Auction Settings"
-                    : !selectedTeam
-                    ? "Select a franchise on the right to enable RTM"
-                    : teamMaxRtm === 0
-                    ? `${selectedTeam} has 0 RTM cards available (full retentions used)`
-                    : hasExhaustedRtm
-                    ? `${selectedTeam} has used all ${teamMaxRtm} RTM cards`
-                    : `Right to Match (${selectedTeam}: ${teamMaxRtm - rtmUsed} of ${teamMaxRtm} RTM cards left)`
-                }
-              >
-                <input
-                  type="checkbox"
-                  className={styles.rtmCheckbox}
-                  checked={isRtm && !isRtmDisabled && isAuctioneer}
-                  disabled={isRtmDisabled || !isAuctioneer}
-                  onChange={(e) => setIsRtm(e.target.checked)}
-                />
-                <span className={styles.rtmText}>
-                  RTM
-                  {selectedTeam && rtmEnabled && (
-                    <span className={styles.rtmCountBadge}>
-                      {Math.max(0, teamMaxRtm - rtmUsed)} left
-                    </span>
-                  )}
-                </span>
-              </label>
+            <div className={styles.sellingDivider} />
 
-              <div className={styles.enteredTextWrap12}>
-                Entered: <b style={{ color: "#f5c542" }}>{formatCr(targetBidLakhs)}</b>
-              </div>
+            <div className={styles.enteredTextWrap12}>
+              Entered: <b style={{ color: "#f5c542" }}>{formatCr(targetBidLakhs)}</b>
             </div>
 
             {/* Selected Team Display inside Left Boundary (logo, name, purse left only) */}
@@ -297,6 +297,8 @@ export default function BidPanel({
 
         {gavelActions}
       </div>
+
+      {upcomingSection && <div className={styles.sectionDivider} />}
 
       {upcomingSection}
     </div>

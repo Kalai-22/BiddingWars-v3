@@ -31,6 +31,11 @@ const HEADER_ALIASES = {
   category: ["category", "overseas", "origin", "indian/overseas", "player type"],
   capped: ["capped", "capped status", "cap status", "status_capped"],
   originalTeam: [
+    "2027 team",
+    "2027_team",
+    "current team",
+    "ipl team",
+    "last team",
     "2026 team",
     "original team",
     "team",
@@ -333,9 +338,14 @@ export function parseExcelToPlayers(buffer: ArrayBuffer): ExcelParseResult {
       setName
     );
 
+    const existingMatch = existingByName.get(rawName.toLowerCase());
+
     const rawTeam =
       colIdx.originalTeam !== -1 ? String(row[colIdx.originalTeam] ?? "").trim() : "";
-    const originalTeam = rawTeam && rawTeam !== "—" && rawTeam !== "-" ? rawTeam : "FA";
+    const originalTeam =
+      rawTeam && rawTeam !== "—" && rawTeam !== "-"
+        ? rawTeam
+        : existingMatch?.originalTeam || "FA";
 
     let batting = colIdx.batting !== -1 ? cleanStyle(row[colIdx.batting]) : undefined;
     let bowling = colIdx.bowling !== -1 ? cleanStyle(row[colIdx.bowling]) : undefined;
@@ -355,8 +365,6 @@ export function parseExcelToPlayers(buffer: ArrayBuffer): ExcelParseResult {
       rawPhoto && rawPhoto !== "—" && rawPhoto !== "-" && !/^(none|n\/a)$/i.test(rawPhoto)
         ? rawPhoto
         : null;
-
-    const existingMatch = existingByName.get(rawName.toLowerCase());
 
     const player: AuctionPlayer = {
       name: rawName,

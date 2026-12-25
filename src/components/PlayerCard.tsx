@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect } from "react";
 import { AuctionPlayer, ROLE_COLORS, ROLE_SHORT, formatCr } from "@/data/players";
+import { ALL_TEAMS_TEMPLATE } from "@/data/teams";
 import { GlobeIcon, CricketBatIcon, CricketBallIcon, RupeeIcon } from "@/components/Icons";
 import PlayerPhoto from "@/components/PlayerPhoto";
 import { resolvePlayerPhotoSrc } from "@/utils/removeImageBg";
@@ -51,10 +52,21 @@ export default function PlayerCard({ player, animKey }: Props) {
     .slice(0, 3)
     .toUpperCase();
 
+  const matchedTeam = player.originalTeam
+    ? ALL_TEAMS_TEMPLATE.find(
+        (t) =>
+          t.id.toLowerCase() === player.originalTeam.toLowerCase() ||
+          t.name.toLowerCase() === player.originalTeam.toLowerCase()
+      )
+    : undefined;
+
   return (
     <div className={styles.card} key={animKey} data-anim="true">
       <div className={styles.setLabel}>
-        {player.set} {!player.capped && <span className={styles.uncapped}>UNCAPPED</span>}
+        <span>{player.set}</span>
+        <span className={player.capped ? styles.cappedBadge : styles.uncapped}>
+          {player.capped ? "CAPPED" : "UNCAPPED"}
+        </span>
       </div>
 
       <div className={styles.photoWrap}>
@@ -97,35 +109,64 @@ export default function PlayerCard({ player, animKey }: Props) {
         >
           {ROLE_SHORT[player.role]}
         </span>
-        {player.overseas && (
-          <span className={styles.tag}>
-            <GlobeIcon size={12} style={{ marginRight: 4, verticalAlign: "middle" }} />
-            OVERSEAS
-          </span>
-        )}
+        <span className={styles.tag}>
+          <GlobeIcon size={12} style={{ marginRight: 4, verticalAlign: "middle" }} />
+          {player.overseas ? `OVERSEAS · ${player.country}` : player.country || "India"}
+        </span>
         {player.originalTeam && (
-          <span className={styles.prevTag}>
-            2026 Team: {player.originalTeam}
+          <span
+            className={styles.prevTag}
+            style={
+              matchedTeam
+                ? {
+                    borderColor: `${matchedTeam.color}66`,
+                    background: `${matchedTeam.color}1a`,
+                    color: "#f8fafc",
+                  }
+                : undefined
+            }
+          >
+            2027 Team: <b>{player.originalTeam}</b>
           </span>
         )}
       </div>
 
-      <div className={styles.stats}>
-        {player.batting && (
-          <div className={styles.stat}>
-            <span className={styles.statIcon}><CricketBatIcon size={14} /></span>
-            <span>{player.batting}</span>
+      {/* Structured Infographic Grid */}
+      <div className={styles.infoGrid}>
+        <div className={styles.infoBox}>
+          <div className={styles.infoHeader}>
+            <CricketBatIcon size={13} />
+            <span>BATTING STYLE</span>
           </div>
-        )}
-        {player.bowling && (
-          <div className={styles.stat}>
-            <span className={styles.statIcon}><CricketBallIcon size={14} /></span>
-            <span>{player.bowling}</span>
+          <div className={styles.infoValue}>{player.batting || "—"}</div>
+        </div>
+
+        <div className={styles.infoBox}>
+          <div className={styles.infoHeader}>
+            <CricketBallIcon size={13} />
+            <span>BOWLING STYLE</span>
           </div>
-        )}
-        <div className={styles.stat}>
-          <span className={styles.statIcon}><RupeeIcon size={14} /></span>
-          <span>Base Price: {formatCr(player.basePrice)}</span>
+          <div className={styles.infoValue}>{player.bowling || "—"}</div>
+        </div>
+
+        <div className={`${styles.infoBox} ${styles.infoBoxHighlight}`}>
+          <div className={styles.infoHeader}>
+            <RupeeIcon size={13} />
+            <span>BASE PRICE</span>
+          </div>
+          <div className={`${styles.infoValue} ${styles.infoValueGold}`}>
+            {formatCr(player.basePrice)}
+          </div>
+        </div>
+
+        <div className={styles.infoBox}>
+          <div className={styles.infoHeader}>
+            <GlobeIcon size={13} />
+            <span>CATEGORY</span>
+          </div>
+          <div className={styles.infoValue}>
+            {player.overseas ? "Overseas" : "Indian"} · {player.capped ? "Capped" : "Uncapped"}
+          </div>
         </div>
       </div>
     </div>
