@@ -118,7 +118,7 @@ export default function FinishScreen({
             </button>
           )}
           <img
-            src="/bidding-wars-logo.jpg"
+            src="/icon.png"
             alt="BIDDING WARS"
             className={styles.brandLogo}
           />

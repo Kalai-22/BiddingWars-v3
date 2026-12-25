@@ -468,9 +468,9 @@ export default function AuctionDashboard() {
             type="button"
             className={styles.goBackBtn}
             onClick={() => setViewStep("hub")}
-            title="Go Back to Auction Hub"
+            title="Exit to Auction Hub"
           >
-            Go Back
+            Exit
           </button>
 
           {userRole !== "viewer" && (
