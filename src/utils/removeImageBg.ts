@@ -48,9 +48,10 @@ function colorDist(
 }
 
 /**
- * Automatically removes backgrounds from player photos using same-origin
- * proxying (for external URLs) + multi-cluster border sampling and
- * gradient-aware flood-fill with alpha feathering.
+ * Safely removes clean/uniform backgrounds from player photos.
+ * If an image has a complex/busy background ("hard image") or if flood-fill
+ * would bleed into the subject, it automatically aborts and keeps the
+ * original photo with its background intact so faces are never erased.
  */
 export function removeImageBackground(src: string): Promise<string> {
   if (typeof window === "undefined" || !src) return Promise.resolve(src);
@@ -84,7 +85,7 @@ export function removeImageBackground(src: string): Promise<string> {
       const imageData = ctx.getImageData(0, 0, w, h);
       const data = imageData.data;
 
-      // Sample outer border pixels (top, bottom, left, right)
+      // Sample outer border pixels
       const borderIndices: number[] = [];
       for (let x = 0; x < w; x++) {
         borderIndices.push(x);
@@ -120,31 +121,43 @@ export function removeImageBackground(src: string): Promise<string> {
         return src;
       }
 
-      // Build up to 16 distinct background color clusters from the border
-      const refs: [number, number, number][] = [];
-      const clusterRadius = 26;
-      const step = Math.max(1, Math.floor(opaqueBorderPixels.length / 160));
-      for (let i = 0; i < opaqueBorderPixels.length && refs.length < 16; i += step) {
-        const [r, g, b] = opaqueBorderPixels[i];
-        const nearExisting = refs.some(
-          ([rr, rg, rb]) => colorDist(r, g, b, rr, rg, rb) < clusterRadius
-        );
-        if (!nearExisting) {
-          refs.push([r, g, b]);
+      // Find the single dominant background color from top corners + border
+      const topCorners: [number, number][] = [
+        [0, 0],
+        [w - 1, 0],
+        [Math.floor(w * 0.15), 0],
+        [Math.floor(w * 0.85), 0],
+      ];
+      let bestColor: [number, number, number] = opaqueBorderPixels[0];
+      let bestMatchCount = -1;
+
+      for (const [cx, cy] of topCorners) {
+        const cp = (cy * w + cx) * 4;
+        if (data[cp + 3] < 25) continue;
+        const cand: [number, number, number] = [data[cp], data[cp + 1], data[cp + 2]];
+        let matches = 0;
+        for (const [br, bg, bb] of opaqueBorderPixels) {
+          if (colorDist(br, bg, bb, cand[0], cand[1], cand[2]) <= 34) {
+            matches++;
+          }
+        }
+        if (matches > bestMatchCount) {
+          bestMatchCount = matches;
+          bestColor = cand;
         }
       }
 
-      const hardThresh = 44;
-      const softThresh = 72;
+      // If less than 65% of the border shares one uniform background color,
+      // it is a complex/busy photo ("hard image") — keep original with background!
+      const uniformity = bestMatchCount / opaqueBorderPixels.length;
+      if (uniformity < 0.65) {
+        bgRemovedCache.set(src, src);
+        return src;
+      }
 
-      const minBgDist = (r: number, g: number, b: number) => {
-        let best = Infinity;
-        for (const [rr, rg, rb] of refs) {
-          const d = colorDist(r, g, b, rr, rg, rb);
-          if (d < best) best = d;
-        }
-        return best;
-      };
+      const [bgR, bgG, bgB] = bestColor;
+      const hardThresh = 28;
+      const softThresh = 46;
 
       const visited = new Uint8Array(w * h);
       const queue = new Int32Array(w * h);
@@ -154,11 +167,23 @@ export function removeImageBackground(src: string): Promise<string> {
       for (const idx of borderIndices) {
         if (visited[idx]) continue;
         const p = idx * 4;
-        if (data[p + 3] < 25 || minBgDist(data[p], data[p + 1], data[p + 2]) <= softThresh) {
+        if (
+          data[p + 3] < 25 ||
+          colorDist(data[p], data[p + 1], data[p + 2], bgR, bgG, bgB) <= softThresh
+        ) {
           visited[idx] = 1;
           queue[tail++] = idx;
         }
       }
+
+      let removedCount = 0;
+      let centerFaceRemoved = 0;
+      let centerFaceTotal = 0;
+      const fxMin = Math.floor(w * 0.35);
+      const fxMax = Math.floor(w * 0.65);
+      const fyMin = Math.floor(h * 0.14);
+      const fyMax = Math.floor(h * 0.38);
+      centerFaceTotal = Math.max(1, (fxMax - fxMin) * (fyMax - fyMin));
 
       while (head < tail) {
         const cur = queue[head++];
@@ -168,18 +193,23 @@ export function removeImageBackground(src: string): Promise<string> {
         const cg = data[p + 1];
         const cb = data[p + 2];
 
+        const cx = cur % w;
+        const cy = (cur - cx) / w;
+
         if (a > 0) {
-          const d = minBgDist(cr, cg, cb);
+          const d = colorDist(cr, cg, cb, bgR, bgG, bgB);
           if (d <= hardThresh) {
             data[p + 3] = 0;
+            removedCount++;
+            if (cx >= fxMin && cx < fxMax && cy >= fyMin && cy < fyMax) {
+              centerFaceRemoved++;
+            }
           } else if (d <= softThresh) {
             const ratio = (d - hardThresh) / (softThresh - hardThresh);
             data[p + 3] = Math.round(a * ratio);
           }
         }
 
-        const cx = cur % w;
-        const cy = (cur - cx) / w;
         const neighbors = [
           cx > 0 ? cur - 1 : -1,
           cx < w - 1 ? cur + 1 : -1,
@@ -197,15 +227,25 @@ export function removeImageBackground(src: string): Promise<string> {
             const nr = data[np];
             const ng = data[np + 1];
             const nbCol = data[np + 2];
-            const bgD = minBgDist(nr, ng, nbCol);
+            const bgD = colorDist(nr, ng, nbCol, bgR, bgG, bgB);
             const stepD = colorDist(cr, cg, cb, nr, ng, nbCol);
-            // Stop at strong silhouette edges while allowing smooth background gradients
-            if (bgD <= softThresh && stepD <= 48) {
+            if (bgD <= softThresh && stepD <= 32) {
               visited[nb] = 1;
               queue[tail++] = nb;
             }
           }
         }
+      }
+
+      // Safety guard: if removal bled into >72% of the image or >60% of the center face box,
+      // abort and keep the original image with its background intact!
+      const totalPixels = w * h;
+      if (
+        removedCount / totalPixels > 0.72 ||
+        centerFaceRemoved / centerFaceTotal > 0.6
+      ) {
+        bgRemovedCache.set(src, src);
+        return src;
       }
 
       ctx.putImageData(imageData, 0, 0);
