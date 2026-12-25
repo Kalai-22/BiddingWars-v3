@@ -22,6 +22,8 @@ import {
 } from "@/data/presets";
 import { AuctionConfig, getTeamMaxRtm } from "@/hooks/useAuction";
 import ThemeToggle from "@/components/ThemeToggle";
+import PlayerPhoto from "@/components/PlayerPhoto";
+import { resolvePlayerPhotoSrc } from "@/utils/removeImageBg";
 import {
   SettingsIcon,
   CrossIcon,
@@ -761,14 +763,7 @@ export default function SettingsModal({
     }, 1200);
   };
 
-  const getPlayerThumbnail = (player: AuctionPlayer) => {
-    if (player.imageFile) {
-      return player.imageFile.startsWith("http")
-        ? player.imageFile
-        : `/Players/${encodeURI(player.imageFile)}`;
-    }
-    return `/Players/${encodeURI(player.name)}.png`;
-  };
+  const getPlayerThumbnail = (player: AuctionPlayer) => resolvePlayerPhotoSrc(player);
 
   return (
     <div
@@ -1198,7 +1193,7 @@ export default function SettingsModal({
                         <tr key={`${player.name}_${idx}`}>
                           <td className={styles.rowIdx}>{idx + 1}</td>
                           <td>
-                            <img
+                            <PlayerPhoto
                               src={thumbUrl}
                               alt={player.name}
                               className={styles.playerThumb}

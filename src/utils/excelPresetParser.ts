@@ -39,14 +39,34 @@ const HEADER_ALIASES = {
     "franchise",
     "2025 team",
   ],
-  batting: ["batting style", "batting", "bat style"],
-  bowling: ["bowling style", "bowling", "bowl style"],
+  batting: ["batting style", "batting", "bat style", "batting hand", "bat", "bats"],
+  bowling: ["bowling style", "bowling", "bowl style", "bowling arm", "bowl", "bowls"],
+  style: ["style", "playing style", "player style"],
+  photo: [
+    "image url",
+    "img url",
+    "photo url",
+    "image_url",
+    "img_url",
+    "photo_url",
+    "imagefile",
+    "image file",
+    "photo",
+    "image",
+    "picture",
+    "pic",
+    "avatar",
+    "player photo",
+    "player image",
+    "img",
+  ],
 };
 
 function normalizeHeader(val: unknown): string {
   return String(val ?? "")
     .trim()
     .toLowerCase()
+    .replace(/[_-]+/g, " ")
     .replace(/\s+/g, " ");
 }
 
@@ -257,6 +277,8 @@ export function parseExcelToPlayers(buffer: ArrayBuffer): ExcelParseResult {
     originalTeam: findColumnIndex(normalizedHeaders, HEADER_ALIASES.originalTeam),
     batting: findColumnIndex(normalizedHeaders, HEADER_ALIASES.batting),
     bowling: findColumnIndex(normalizedHeaders, HEADER_ALIASES.bowling),
+    style: findColumnIndex(normalizedHeaders, HEADER_ALIASES.style),
+    photo: findColumnIndex(normalizedHeaders, HEADER_ALIASES.photo),
   };
 
   // Build quick lookup from existing PLAYERS to preserve player photos if available
@@ -315,8 +337,24 @@ export function parseExcelToPlayers(buffer: ArrayBuffer): ExcelParseResult {
       colIdx.originalTeam !== -1 ? String(row[colIdx.originalTeam] ?? "").trim() : "";
     const originalTeam = rawTeam && rawTeam !== "—" && rawTeam !== "-" ? rawTeam : "FA";
 
-    const batting = colIdx.batting !== -1 ? cleanStyle(row[colIdx.batting]) : undefined;
-    const bowling = colIdx.bowling !== -1 ? cleanStyle(row[colIdx.bowling]) : undefined;
+    let batting = colIdx.batting !== -1 ? cleanStyle(row[colIdx.batting]) : undefined;
+    let bowling = colIdx.bowling !== -1 ? cleanStyle(row[colIdx.bowling]) : undefined;
+
+    if ((!batting || !bowling) && colIdx.style !== -1) {
+      const combinedStyle = cleanStyle(row[colIdx.style]);
+      if (combinedStyle) {
+        const parts = combinedStyle.split(/\s*[\/|,\n]+\s*/).filter(Boolean);
+        if (!batting && parts[0]) batting = cleanStyle(parts[0]);
+        if (!bowling && parts[1]) bowling = cleanStyle(parts[1]);
+      }
+    }
+
+    const rawPhoto =
+      colIdx.photo !== -1 ? String(row[colIdx.photo] ?? "").trim() : "";
+    const excelPhoto =
+      rawPhoto && rawPhoto !== "—" && rawPhoto !== "-" && !/^(none|n\/a)$/i.test(rawPhoto)
+        ? rawPhoto
+        : null;
 
     const existingMatch = existingByName.get(rawName.toLowerCase());
 
@@ -330,10 +368,10 @@ export function parseExcelToPlayers(buffer: ArrayBuffer): ExcelParseResult {
       capped,
       basePrice,
       set: setName,
-      batting: colIdx.batting !== -1 ? batting : existingMatch?.batting,
-      bowling: colIdx.bowling !== -1 ? bowling : existingMatch?.bowling,
+      batting: batting ?? existingMatch?.batting,
+      bowling: bowling ?? existingMatch?.bowling,
       status: "pending",
-      imageFile: existingMatch?.imageFile ?? null,
+      imageFile: excelPhoto ?? existingMatch?.imageFile ?? null,
     };
 
     if (!playersBySet.has(setName)) {

@@ -2,6 +2,8 @@
 import React, { useState, useEffect } from "react";
 import { AuctionPlayer, ROLE_COLORS, ROLE_SHORT, formatCr } from "@/data/players";
 import { GlobeIcon, CricketBatIcon, CricketBallIcon, RupeeIcon } from "@/components/Icons";
+import PlayerPhoto from "@/components/PlayerPhoto";
+import { resolvePlayerPhotoSrc } from "@/utils/removeImageBg";
 import styles from "./PlayerCard.module.css";
 
 interface Props {
@@ -13,12 +15,7 @@ export default function PlayerCard({ player, animKey }: Props) {
   const roleColor = ROLE_COLORS[player.role];
 
   // Get initial image source
-  const getInitialSrc = () => {
-    if (player.imageFile) {
-      return `/Players/${encodeURI(player.imageFile)}`;
-    }
-    return `/Players/${encodeURI(player.name)}.png`;
-  };
+  const getInitialSrc = () => resolvePlayerPhotoSrc(player);
 
   const [currentSrc, setCurrentSrc] = useState<string | null>(getInitialSrc);
   const [imgError, setImgError] = useState(false);
@@ -62,7 +59,7 @@ export default function PlayerCard({ player, animKey }: Props) {
 
       <div className={styles.photoWrap}>
         {!imgError && currentSrc ? (
-          <img
+          <PlayerPhoto
             src={currentSrc}
             alt={player.name}
             className={styles.photo}

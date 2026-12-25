@@ -46,10 +46,10 @@ interface Props {
   onSwitchRole: () => void;
 }
 
-const INITIAL_FORMAT_DEFAULTS: Record<"mega" | "mini", AuctionConfig> = {
-  mega: {
-    initialPurseCr: 125,
-    maxSquad: 25,
+const MEGA_DEFAULTS_BY_TEAM_COUNT: Record<10 | 12, AuctionConfig> = {
+  10: {
+    initialPurseCr: 130,
+    maxSquad: 20,
     minSquad: 18,
     maxOverseas: 8,
     retentionsEnabled: true,
@@ -57,6 +57,20 @@ const INITIAL_FORMAT_DEFAULTS: Record<"mega" | "mini", AuctionConfig> = {
     rtmEnabled: true,
     maxRtm: 0,
   },
+  12: {
+    initialPurseCr: 130,
+    maxSquad: 15,
+    minSquad: 15,
+    maxOverseas: 6,
+    retentionsEnabled: true,
+    maxRetentions: 5,
+    rtmEnabled: true,
+    maxRtm: 0,
+  },
+};
+
+const INITIAL_FORMAT_DEFAULTS: Record<"mega" | "mini", AuctionConfig> = {
+  mega: MEGA_DEFAULTS_BY_TEAM_COUNT[10],
   mini: {
     initialPurseCr: 45,
     maxSquad: 25,
@@ -77,12 +91,15 @@ export default function AuctionFormatSetup({
   onResumeLive,
   onSwitchRole,
 }: Props) {
+  const initialTeamCount: 10 | 12 = currentConfig.teamCount ?? 10;
   const [format, setFormat] = useState<AuctionFormatType>("mega");
   const [auctionTitle, setAuctionTitle] = useState<string>("");
-  const [teamCount, setTeamCount] = useState<10 | 12>(currentConfig.teamCount ?? 10);
+  const [teamCount, setTeamCount] = useState<10 | 12>(initialTeamCount);
 
   // Per-format configs so Mega & Mini can be edited cleanly via their pen icon
-  const [megaConfig, setMegaConfig] = useState<AuctionConfig>(INITIAL_FORMAT_DEFAULTS.mega);
+  const [megaConfig, setMegaConfig] = useState<AuctionConfig>(
+    MEGA_DEFAULTS_BY_TEAM_COUNT[initialTeamCount]
+  );
   const [miniConfig, setMiniConfig] = useState<AuctionConfig>(INITIAL_FORMAT_DEFAULTS.mini);
   const [customConfig, setCustomConfig] = useState<AuctionConfig>(currentConfig);
 
@@ -139,6 +156,15 @@ export default function AuctionFormatSetup({
       rtmEnabled: rtmMode !== "none",
       maxRtm: rtmMode === "none" ? 0 : Math.max(0, parseInt(rtmMode, 10) || 0),
     };
+  };
+
+  const handleSelectTeamCount = (nextCount: 10 | 12) => {
+    setTeamCount(nextCount);
+    const nextMega = MEGA_DEFAULTS_BY_TEAM_COUNT[nextCount];
+    setMegaConfig(nextMega);
+    if (format === "mega" || editingFormat === "mega") {
+      syncDraftFromConfig(nextMega);
+    }
   };
 
   const handleSelectFormat = (next: AuctionFormatType) => {
@@ -290,7 +316,7 @@ export default function AuctionFormatSetup({
             <button
               type="button"
               className={`${styles.teamCountBtn} ${teamCount === 10 ? styles.teamCountBtnActive : ""}`}
-              onClick={() => setTeamCount(10)}
+              onClick={() => handleSelectTeamCount(10)}
             >
               <div className={styles.teamCountTop}>
                 <span className={styles.teamCountTitle}>10 Teams</span>
@@ -304,7 +330,7 @@ export default function AuctionFormatSetup({
             <button
               type="button"
               className={`${styles.teamCountBtn} ${teamCount === 12 ? styles.teamCountBtnActive : ""}`}
-              onClick={() => setTeamCount(12)}
+              onClick={() => handleSelectTeamCount(12)}
             >
               <div className={styles.teamCountTop}>
                 <span className={styles.teamCountTitle}>12 Teams</span>

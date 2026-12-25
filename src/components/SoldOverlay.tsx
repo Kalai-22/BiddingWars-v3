@@ -3,6 +3,8 @@ import React, { useEffect, useState } from "react";
 import { AuctionPlayer, formatCr } from "@/data/players";
 import { Team, TEAM_LOGO_MAP } from "@/data/teams";
 import { ArrowRightIcon } from "@/components/Icons";
+import PlayerPhoto from "@/components/PlayerPhoto";
+import { resolvePlayerPhotoSrc } from "@/utils/removeImageBg";
 import styles from "./SoldOverlay.module.css";
 
 interface Props {
@@ -34,9 +36,7 @@ export default function SoldOverlay({ type, player, team, onNext }: Props) {
     .slice(0, 3)
     .toUpperCase();
 
-  const photoSrc = player.imageFile
-    ? `/Players/${player.imageFile}`
-    : `/Players/${player.name}.png`;
+  const photoSrc = resolvePlayerPhotoSrc(player);
 
   return (
     <div className={styles.overlay}>
@@ -47,7 +47,7 @@ export default function SoldOverlay({ type, player, team, onNext }: Props) {
         <div className={styles.playerSection}>
           <div className={styles.photoContainer}>
             {!imgError ? (
-              <img
+              <PlayerPhoto
                 src={photoSrc}
                 alt={player.name}
                 className={styles.photo}
