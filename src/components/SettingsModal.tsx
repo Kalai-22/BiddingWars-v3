@@ -178,6 +178,7 @@ export default function SettingsModal({
   const [editPlayerBatting, setEditPlayerBatting] = useState<string>("");
   const [editPlayerBowling, setEditPlayerBowling] = useState<string>("");
   const [isCustomBowling, setIsCustomBowling] = useState<boolean>(false);
+  const [editPlayerImageUrl, setEditPlayerImageUrl] = useState<string>("");
 
   const handleOpenEditPlayer = (p: AuctionPlayer) => {
     setEditingPoolPlayer(p);
@@ -194,6 +195,7 @@ export default function SettingsModal({
     setEditPlayerBatting(p.batting || "Right-handed");
     setEditPlayerBowling(p.bowling || "— None / Does Not Bowl —");
     setIsCustomBowling(Boolean(p.bowling && !STANDARD_BOWLING_STYLES.includes(p.bowling)));
+    setEditPlayerImageUrl(p.imageFile || "");
   };
 
   const handleSaveEditedPlayer = (e: React.FormEvent) => {
@@ -218,7 +220,7 @@ export default function SettingsModal({
       soldTo: editingPoolPlayer?.soldTo,
       soldFor: editingPoolPlayer?.soldFor,
       isRtm: editingPoolPlayer?.isRtm,
-      imageFile: editingPoolPlayer?.imageFile,
+      imageFile: editPlayerImageUrl.trim() || null,
       prevTeam: editingPoolPlayer?.prevTeam,
       notes: editingPoolPlayer?.notes,
     };
@@ -374,6 +376,40 @@ export default function SettingsModal({
     setEditingPlayerName(null);
   };
 
+  // Download current player pool Excel with updated team & price allotment
+  const handleDownloadCurrentPoolExcel = () => {
+    const data = allPlayers.map((p, idx) => ({
+      "Lot #": idx + 1,
+      "Player Name": p.name,
+      "Set": p.set || "—",
+      "Role": p.role,
+      "Country": p.country || "India",
+      "Category": p.overseas ? "Overseas" : "Indian",
+      "Capped": p.capped ? "Capped" : "Uncapped",
+      "2027 Team": p.originalTeam || "FA",
+      "Batting Style": p.batting || "—",
+      "Bowling Style": p.bowling || "—",
+      "Base Price (₹ Cr)": (p.basePrice / 100).toFixed(2),
+      "Status": p.status.toUpperCase(),
+      "Allotted Team": p.soldTo || "—",
+      "Final Price (₹ Cr)": p.soldFor ? (p.soldFor / 100).toFixed(2) : "—",
+      "Acquisition Type":
+        p.status === "retained"
+          ? "RETAINED"
+          : p.isRtm
+          ? "RTM"
+          : p.status === "sold"
+          ? "AUCTION"
+          : "—",
+      "Image URL": p.imageFile || "",
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(data);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Player Pool");
+    XLSX.writeFile(workbook, "Bidding_Wars_Player_Pool.xlsx");
+  };
+
   // Download Unsold Players Excel spreadsheet
   const handleDownloadUnsoldExcel = () => {
     if (unsoldPlayers.length === 0) {
@@ -453,7 +489,18 @@ export default function SettingsModal({
 
   // Preset management state
   const [customPresets, setCustomPresets] = useState<PlayerPreset[]>(() => getCustomPresets());
-  const [selectedPresetId, setSelectedPresetId] = useState<string>(BUILT_IN_PRESETS[0].id);
+  const [selectedPresetId, setSelectedPresetId] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("bidding_wars_active_preset_id") || BUILT_IN_PRESETS[0].id;
+    }
+    return BUILT_IN_PRESETS[0].id;
+  });
+  const [activePoolName, setActivePoolName] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("bidding_wars_active_pool_name") || BUILT_IN_PRESETS[0].name;
+    }
+    return BUILT_IN_PRESETS[0].name;
+  });
   const [newPresetName, setNewPresetName] = useState("");
   const [presetNotice, setPresetNotice] = useState<string | null>(null);
 
@@ -534,6 +581,12 @@ export default function SettingsModal({
       )
     ) {
       onLoadPreset(poolToLoad);
+      setSelectedPresetId(preset.id);
+      setActivePoolName(preset.name);
+      try {
+        localStorage.setItem("bidding_wars_active_preset_id", preset.id);
+        localStorage.setItem("bidding_wars_active_pool_name", preset.name);
+      } catch {}
       setPresetNotice(`Loaded preset "${preset.name}" (${poolToLoad.length} players) successfully!`);
       setTimeout(() => setPresetNotice(null), 4000);
     }
@@ -703,6 +756,11 @@ export default function SettingsModal({
 
     if (applyImmediately) {
       onLoadPreset(players);
+      setActivePoolName(created.name);
+      try {
+        localStorage.setItem("bidding_wars_active_preset_id", created.id);
+        localStorage.setItem("bidding_wars_active_pool_name", created.name);
+      } catch {}
       setPresetNotice(
         `Saved & applied preset "${created.name}" (${players.length} players across ${setsInOrder.length} sets)!`
       );
@@ -838,7 +896,7 @@ export default function SettingsModal({
                   onClick={() => setActiveTab("pool")}
                 >
                   <ChartIcon size={15} style={{ marginRight: 6, verticalAlign: "middle" }} />
-                  Player Pool (Excel View)
+                  Player Pool
                   <span className={styles.tabCount}>{allPlayers.length}</span>
                 </button>
 
@@ -880,13 +938,30 @@ export default function SettingsModal({
             {/* Compact Presets Manager Bar at Top of Player Pool */}
             <div className={styles.compactPresetsBar}>
               <div className={styles.compactPresetLeft}>
-                <span className={styles.presetLabel}>PRESET:</span>
-                <select
-                  className={styles.compactPresetSelect}
-                  value={selectedPresetId}
-                  onChange={(e) => setSelectedPresetId(e.target.value)}
-                  disabled={isAuctionStarted}
-                >
+                <span className={styles.presetLabel}>
+                  {isAuctionStarted ? "LOCKED POOL:" : "PRESET:"}
+                </span>
+                {isAuctionStarted ? (
+                  <span
+                    style={{
+                      padding: "6px 12px",
+                      borderRadius: 8,
+                      background: "rgba(14, 165, 233, 0.14)",
+                      border: "1px solid rgba(56, 189, 248, 0.4)",
+                      color: "#bae6fd",
+                      fontSize: "0.82rem",
+                      fontWeight: 700,
+                    }}
+                  >
+                    {activePoolName} ({allPlayers.length} Players)
+                  </span>
+                ) : (
+                  <select
+                    className={styles.compactPresetSelect}
+                    value={selectedPresetId}
+                    onChange={(e) => setSelectedPresetId(e.target.value)}
+                    disabled={isAuctionStarted}
+                  >
                   <optgroup label="Official Auction Presets">
                     {BUILT_IN_PRESETS.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -904,6 +979,7 @@ export default function SettingsModal({
                     </optgroup>
                   )}
                 </select>
+                )}
 
                 <button
                   type="button"
@@ -1123,15 +1199,15 @@ export default function SettingsModal({
                   Add Player
                 </button>
 
-                <a
-                  href="/IPL_2026_Players_Auction_List.xlsx"
-                  download="IPL_2026_Players_Auction_List.xlsx"
+                <button
+                  type="button"
+                  onClick={handleDownloadCurrentPoolExcel}
                   className={styles.downloadExcelBtn}
-                  title="Download full Excel spreadsheet file"
+                  title="Download current player pool with updated team & price allotment"
                 >
                   <DownloadIcon size={14} style={{ marginRight: 6, verticalAlign: "middle" }} />
                   Excel (.xlsx)
-                </a>
+                </button>
               </div>
             </div>
 
@@ -2481,6 +2557,16 @@ export default function SettingsModal({
                         autoFocus
                       />
                     )}
+                  </label>
+                  <label className={styles.editPlayerLabel} style={{ gridColumn: "1 / -1" }}>
+                    Photo / Image URL (auto background-removed)
+                    <input
+                      type="text"
+                      placeholder="https://... or local filename (leave blank for default)"
+                      className={styles.editPlayerInput}
+                      value={editPlayerImageUrl}
+                      onChange={(e) => setEditPlayerImageUrl(e.target.value)}
+                    />
                   </label>
                 </div>
 

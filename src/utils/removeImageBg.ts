@@ -24,12 +24,12 @@ export function resolvePlayerPhotoSrc(player: {
 function loadImageElement(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    if (/^https?:\/\//i.test(src)) {
-      img.crossOrigin = "anonymous";
-    }
+    const proxiedSrc = /^https?:\/\//i.test(src)
+      ? `/api/image-proxy?url=${encodeURIComponent(src)}`
+      : src;
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error("Image load failed"));
-    img.src = src;
+    img.src = proxiedSrc;
   });
 }
 
@@ -48,10 +48,9 @@ function colorDist(
 }
 
 /**
- * Automatically removes uniform/studio backgrounds from player photos using
- * edge-connected flood-fill with anti-aliased alpha feathering.
- * Skips images that already have transparent borders, and falls back
- * gracefully to the original src if CORS prevents pixel access.
+ * Automatically removes backgrounds from player photos using same-origin
+ * proxying (for external URLs) + multi-cluster border sampling and
+ * gradient-aware flood-fill with alpha feathering.
  */
 export function removeImageBackground(src: string): Promise<string> {
   if (typeof window === "undefined" || !src) return Promise.resolve(src);
@@ -85,7 +84,7 @@ export function removeImageBackground(src: string): Promise<string> {
       const imageData = ctx.getImageData(0, 0, w, h);
       const data = imageData.data;
 
-      // Sample outer border pixels
+      // Sample outer border pixels (top, bottom, left, right)
       const borderIndices: number[] = [];
       for (let x = 0; x < w; x++) {
         borderIndices.push(x);
@@ -97,13 +96,13 @@ export function removeImageBackground(src: string): Promise<string> {
       }
 
       let transparentBorderCount = 0;
-      const opaqueSamples: [number, number, number][] = [];
+      const opaqueBorderPixels: [number, number, number][] = [];
       for (const idx of borderIndices) {
         const p = idx * 4;
         if (data[p + 3] < 25) {
           transparentBorderCount++;
         } else {
-          opaqueSamples.push([data[p], data[p + 1], data[p + 2]]);
+          opaqueBorderPixels.push([data[p], data[p + 1], data[p + 2]]);
         }
       }
 
@@ -116,31 +115,27 @@ export function removeImageBackground(src: string): Promise<string> {
         return src;
       }
 
-      if (opaqueSamples.length === 0) {
+      if (opaqueBorderPixels.length === 0) {
         bgRemovedCache.set(src, src);
         return src;
       }
 
-      // Compute median-like reference background color from 4 corners + border samples
-      const cornerCoords = [
-        [0, 0],
-        [w - 1, 0],
-        [0, h - 1],
-        [w - 1, h - 1],
-      ];
+      // Build up to 16 distinct background color clusters from the border
       const refs: [number, number, number][] = [];
-      for (const [cx, cy] of cornerCoords) {
-        const p = (cy * w + cx) * 4;
-        if (data[p + 3] >= 25) {
-          refs.push([data[p], data[p + 1], data[p + 2]]);
+      const clusterRadius = 26;
+      const step = Math.max(1, Math.floor(opaqueBorderPixels.length / 160));
+      for (let i = 0; i < opaqueBorderPixels.length && refs.length < 16; i += step) {
+        const [r, g, b] = opaqueBorderPixels[i];
+        const nearExisting = refs.some(
+          ([rr, rg, rb]) => colorDist(r, g, b, rr, rg, rb) < clusterRadius
+        );
+        if (!nearExisting) {
+          refs.push([r, g, b]);
         }
       }
-      if (refs.length === 0) {
-        refs.push(opaqueSamples[0]);
-      }
 
-      const hardThresh = 38;
-      const softThresh = 64;
+      const hardThresh = 44;
+      const softThresh = 72;
 
       const minBgDist = (r: number, g: number, b: number) => {
         let best = Infinity;
@@ -169,8 +164,12 @@ export function removeImageBackground(src: string): Promise<string> {
         const cur = queue[head++];
         const p = cur * 4;
         const a = data[p + 3];
+        const cr = data[p];
+        const cg = data[p + 1];
+        const cb = data[p + 2];
+
         if (a > 0) {
-          const d = minBgDist(data[p], data[p + 1], data[p + 2]);
+          const d = minBgDist(cr, cg, cb);
           if (d <= hardThresh) {
             data[p + 3] = 0;
           } else if (d <= softThresh) {
@@ -190,10 +189,18 @@ export function removeImageBackground(src: string): Promise<string> {
         for (const nb of neighbors) {
           if (nb !== -1 && !visited[nb]) {
             const np = nb * 4;
-            if (
-              data[np + 3] < 25 ||
-              minBgDist(data[np], data[np + 1], data[np + 2]) <= softThresh
-            ) {
+            if (data[np + 3] < 25) {
+              visited[nb] = 1;
+              queue[tail++] = nb;
+              continue;
+            }
+            const nr = data[np];
+            const ng = data[np + 1];
+            const nbCol = data[np + 2];
+            const bgD = minBgDist(nr, ng, nbCol);
+            const stepD = colorDist(cr, cg, cb, nr, ng, nbCol);
+            // Stop at strong silhouette edges while allowing smooth background gradients
+            if (bgD <= softThresh && stepD <= 48) {
               visited[nb] = 1;
               queue[tail++] = nb;
             }
