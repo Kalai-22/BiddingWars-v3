@@ -261,13 +261,35 @@ function reducer(state: AuctionState, action: Action): AuctionState {
       const missingSold = soldFromAll.filter((p) => !existingNames.has(p.playerName));
       const mergedHistory = [...missingSold, ...(loaded.soldHistory || [])];
 
+      const isIndianCountry = (c?: string) => {
+        const v = (c || "").trim().toLowerCase();
+        return v === "india" || v === "indian" || v === "ind";
+      };
+
+      const healedAllPlayers = (loaded.allPlayers || []).map((p) =>
+        isIndianCountry(p.country) && p.overseas ? { ...p, overseas: false } : p
+      );
+      const healedByName = new Map(healedAllPlayers.map((p) => [p.name, p]));
+
       const templateMap = new Map(ALL_TEAMS_TEMPLATE.map((t) => [t.id, t]));
       const syncedTeams = (loaded.teams || []).map((t) => {
         const tmpl = templateMap.get(t.id);
-        return tmpl ? { ...t, color: tmpl.color, name: tmpl.name } : t;
+        const healedSquad = (t.squad || []).map((s) => {
+          const hp = healedByName.get(s.playerName);
+          return hp ? { ...s, overseas: hp.overseas } : s;
+        });
+        return {
+          ...t,
+          color: tmpl ? tmpl.color : t.color,
+          name: tmpl ? tmpl.name : t.name,
+          squad: healedSquad,
+          overseas: healedSquad.filter((s) => s.overseas).length,
+        };
       });
 
-      let syncedPool = loaded.auctionPool || [];
+      let syncedPool = (loaded.auctionPool || []).map((p) =>
+        isIndianCountry(p.country) && p.overseas ? { ...p, overseas: false } : p
+      );
       let syncedBid = loaded.currentBid;
       if (!loaded.isSetShuffled && syncedPool.length > 0) {
         const hasSalesOrProgress =
@@ -286,6 +308,7 @@ function reducer(state: AuctionState, action: Action): AuctionState {
 
       return {
         ...loaded,
+        allPlayers: healedAllPlayers,
         teams: syncedTeams,
         auctionPool: syncedPool,
         currentBid: syncedBid,

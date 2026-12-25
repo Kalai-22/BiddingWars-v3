@@ -202,7 +202,9 @@ export default function SettingsModal({
     e.preventDefault();
     if (!editPlayerName.trim()) return;
 
-    const isOverseas = editPlayerOverseas || editPlayerCountry.trim().toLowerCase() !== "india";
+    const cLower = editPlayerCountry.trim().toLowerCase();
+    const isIndianC = cLower === "india" || cLower === "indian" || cLower === "ind";
+    const isOverseas = editPlayerOverseas || !isIndianC;
 
     const updated: AuctionPlayer = {
       name: editPlayerName.trim(),
