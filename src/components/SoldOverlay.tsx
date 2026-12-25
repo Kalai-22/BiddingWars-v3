@@ -41,7 +41,14 @@ export default function SoldOverlay({ type, player, team, onNext }: Props) {
   return (
     <div className={styles.overlay}>
       <div className={styles.backdrop} onClick={onNext} />
-      <div className={`${styles.card} ${isSold ? styles.cardSold : styles.cardUnsold}`}>
+      <div
+        className={`${styles.card} ${isSold ? styles.cardSold : styles.cardUnsold}`}
+        style={
+          isSold
+            ? ({ "--sold-team-color": team.color } as React.CSSProperties)
+            : undefined
+        }
+      >
         <div className={styles.stamp}>{isSold ? "SOLD" : "UNSOLD"}</div>
 
         <div className={styles.playerSection}>

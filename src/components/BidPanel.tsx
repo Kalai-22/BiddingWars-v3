@@ -172,7 +172,7 @@ export default function BidPanel({
 
             <div className={styles.finalBidCapsule}>
               <div className={styles.customBidHeader12}>
-                <span className={styles.customBidTitle}>FINAL BID AMOUNT</span>
+                <span className={styles.customBidTitle}>FINAL BID</span>
               </div>
 
               <div className={styles.inputRow}>

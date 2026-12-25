@@ -200,7 +200,8 @@ function parseOverseas(categoryRaw: unknown, country: string): boolean {
       return false;
     }
   }
-  return country.toLowerCase() !== "india";
+  const c = country.trim().toLowerCase();
+  return c !== "india" && c !== "indian";
 }
 
 function parseCapped(cappedRaw: unknown, setName: string): boolean {

@@ -49,9 +49,70 @@
   }
 }
 
+@property --border-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes rotateBorderAngle {
+  from {
+    --border-angle: 0deg;
+  }
+  to {
+    --border-angle: 360deg;
+  }
+}
+
+@keyframes teamGlowPulse {
+  0%, 100% {
+    box-shadow:
+      0 0 22px color-mix(in srgb, var(--sold-team-color, #f5c542) 30%, transparent),
+      0 25px 60px rgba(0, 0, 0, 0.45);
+  }
+  50% {
+    box-shadow:
+      0 0 54px color-mix(in srgb, var(--sold-team-color, #f5c542) 68%, transparent),
+      0 25px 60px rgba(0, 0, 0, 0.45);
+  }
+}
+
+@keyframes priceGlowPulse {
+  0%, 100% {
+    box-shadow: 0 0 10px color-mix(in srgb, var(--sold-team-color, #f5c542) 22%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 26px color-mix(in srgb, var(--sold-team-color, #f5c542) 55%, transparent);
+  }
+}
+
 .cardSold {
-  border: 2px solid var(--gold);
-  box-shadow: 0 0 50px var(--gold-glow), 0 25px 60px rgba(0, 0, 0, 0.4);
+  border: 2px solid color-mix(in srgb, var(--sold-team-color, var(--gold)) 40%, transparent);
+  animation:
+    popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+    teamGlowPulse 2.4s ease-in-out infinite;
+}
+
+.cardSold::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 24px;
+  padding: 3px;
+  background: conic-gradient(
+    from var(--border-angle),
+    var(--sold-team-color, var(--gold)) 0deg,
+    transparent 85deg,
+    var(--sold-team-color, var(--gold)) 180deg,
+    transparent 265deg,
+    var(--sold-team-color, var(--gold)) 360deg
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 20;
+  animation: rotateBorderAngle 3.2s linear infinite;
 }
 
 .cardUnsold {
@@ -194,13 +255,37 @@
 }
 
 .priceTag {
+  position: relative;
   background: var(--card-subtle);
-  border: 1px dashed var(--gold);
+  border: 1.5px solid color-mix(in srgb, var(--sold-team-color, var(--gold)) 35%, transparent);
   border-radius: 16px;
   padding: 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  overflow: hidden;
+  animation: priceGlowPulse 2.4s ease-in-out infinite;
+}
+
+.priceTag::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  padding: 2px;
+  background: conic-gradient(
+    from var(--border-angle),
+    var(--sold-team-color, var(--gold)) 0deg,
+    transparent 85deg,
+    var(--sold-team-color, var(--gold)) 180deg,
+    transparent 265deg,
+    var(--sold-team-color, var(--gold)) 360deg
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  animation: rotateBorderAngle 3.2s linear infinite;
 }
 
 .finalPriceLabel {

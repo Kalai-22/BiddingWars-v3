@@ -2,7 +2,6 @@
 import React, { useState, useEffect } from "react";
 import { AuctionPlayer, ROLE_COLORS, ROLE_SHORT, formatCr } from "@/data/players";
 import { ALL_TEAMS_TEMPLATE } from "@/data/teams";
-import { GlobeIcon, CricketBatIcon, CricketBallIcon, RupeeIcon } from "@/components/Icons";
 import PlayerPhoto from "@/components/PlayerPhoto";
 import { resolvePlayerPhotoSrc } from "@/utils/removeImageBg";
 import styles from "./PlayerCard.module.css";
@@ -110,8 +109,7 @@ export default function PlayerCard({ player, animKey }: Props) {
           {ROLE_SHORT[player.role]}
         </span>
         <span className={styles.tag}>
-          <GlobeIcon size={12} style={{ marginRight: 4, verticalAlign: "middle" }} />
-          {player.overseas ? `OVERSEAS · ${player.country}` : player.country || "India"}
+          {player.overseas ? "OVERSEAS" : "INDIAN"}
         </span>
         {player.originalTeam && (
           <span
@@ -135,7 +133,6 @@ export default function PlayerCard({ player, animKey }: Props) {
       <div className={styles.infoGrid}>
         <div className={styles.infoBox}>
           <div className={styles.infoHeader}>
-            <CricketBatIcon size={13} />
             <span>BATTING STYLE</span>
           </div>
           <div className={styles.infoValue}>{player.batting || "—"}</div>
@@ -143,7 +140,6 @@ export default function PlayerCard({ player, animKey }: Props) {
 
         <div className={styles.infoBox}>
           <div className={styles.infoHeader}>
-            <CricketBallIcon size={13} />
             <span>BOWLING STYLE</span>
           </div>
           <div className={styles.infoValue}>{player.bowling || "—"}</div>
@@ -151,7 +147,6 @@ export default function PlayerCard({ player, animKey }: Props) {
 
         <div className={`${styles.infoBox} ${styles.infoBoxHighlight}`}>
           <div className={styles.infoHeader}>
-            <RupeeIcon size={13} />
             <span>BASE PRICE</span>
           </div>
           <div className={`${styles.infoValue} ${styles.infoValueGold}`}>
@@ -161,7 +156,6 @@ export default function PlayerCard({ player, animKey }: Props) {
 
         <div className={styles.infoBox}>
           <div className={styles.infoHeader}>
-            <GlobeIcon size={13} />
             <span>CATEGORY</span>
           </div>
           <div className={styles.infoValue}>
