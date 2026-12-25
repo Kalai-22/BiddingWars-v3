@@ -1,11 +1,56 @@
 const bgRemovedCache = new Map<string, string>();
 const pendingBgJobs = new Map<string, Promise<string>>();
+let customDefaultPhotoMap: Map<string, string> | null = null;
+
+export function refreshCustomDefaultPhotos(): void {
+  customDefaultPhotoMap = null;
+}
+
+function getCustomDefaultPhotoMap(): Map<string, string> {
+  if (customDefaultPhotoMap) return customDefaultPhotoMap;
+  const map = new Map<string, string>();
+  if (typeof window === "undefined") {
+    customDefaultPhotoMap = map;
+    return map;
+  }
+  try {
+    const raw = localStorage.getItem("bidding_wars_custom_presets_v1");
+    if (raw) {
+      const presets = JSON.parse(raw) as Array<{
+        name?: string;
+        players?: Array<{ name?: string; imageFile?: string | null }>;
+      }>;
+      if (Array.isArray(presets)) {
+        // Put BW Auction 2 Player SET last so its photos take precedence as the default
+        const ordered = [...presets].sort((a, b) => {
+          const aBw = /bw\s*auction\s*2/i.test(a.name || "") ? 1 : 0;
+          const bBw = /bw\s*auction\s*2/i.test(b.name || "") ? 1 : 0;
+          return aBw - bBw;
+        });
+        for (const preset of ordered) {
+          for (const p of preset.players || []) {
+            if (p?.name && p?.imageFile) {
+              map.set(p.name.trim().toLowerCase(), p.imageFile.trim());
+            }
+          }
+        }
+      }
+    }
+  } catch {}
+  customDefaultPhotoMap = map;
+  return map;
+}
 
 export function resolvePlayerPhotoSrc(player: {
   name: string;
   imageFile?: string | null;
 }): string {
-  const file = player.imageFile?.trim();
+  const customDefault = getCustomDefaultPhotoMap().get(player.name.trim().toLowerCase());
+  const rawFile = player.imageFile?.trim();
+  // Prefer BW Auction 2 Player SET photo over old local filename defaults unless user set an explicit http/data URL
+  const isExplicitCustomUrl =
+    Boolean(rawFile && /^(https?:\/\/|data:|blob:)/i.test(rawFile));
+  const file = isExplicitCustomUrl ? rawFile : customDefault || rawFile;
   if (file) {
     if (
       file.startsWith("http://") ||

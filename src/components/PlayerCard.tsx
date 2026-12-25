@@ -69,6 +69,14 @@ export default function PlayerCard({ player, animKey }: Props) {
       </div>
 
       <div className={styles.photoWrap}>
+        <div
+          className={styles.spotlightOrbit}
+          style={
+            {
+              "--role-color": roleColor,
+            } as React.CSSProperties
+          }
+        />
         {!imgError && currentSrc ? (
           <PlayerPhoto
             src={currentSrc}
@@ -124,7 +132,7 @@ export default function PlayerCard({ player, animKey }: Props) {
                 : undefined
             }
           >
-            2027 Team: <b>{player.originalTeam}</b>
+            Latest Team: <b>{player.originalTeam}</b>
           </span>
         )}
       </div>

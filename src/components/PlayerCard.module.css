@@ -107,6 +107,32 @@
   opacity: 0.4;
 }
 
+.spotlightOrbit {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: clamp(240px, 38vh, 420px);
+  height: clamp(240px, 38vh, 420px);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(circle at 18% 50%, rgba(14, 165, 233, 0.34) 0%, transparent 45%),
+    radial-gradient(circle at 82% 50%, color-mix(in srgb, var(--role-color, #f5c542) 32%, transparent) 0%, transparent 45%);
+  filter: blur(22px);
+  animation: spotlightRevolve 14s linear infinite;
+}
+
+@keyframes spotlightRevolve {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
 .nameRow {
   display: flex;
   align-items: center;

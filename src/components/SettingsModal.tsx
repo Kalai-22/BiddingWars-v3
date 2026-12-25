@@ -23,7 +23,7 @@ import {
 import { AuctionConfig, getTeamMaxRtm } from "@/hooks/useAuction";
 import ThemeToggle from "@/components/ThemeToggle";
 import PlayerPhoto from "@/components/PlayerPhoto";
-import { resolvePlayerPhotoSrc } from "@/utils/removeImageBg";
+import { resolvePlayerPhotoSrc, refreshCustomDefaultPhotos } from "@/utils/removeImageBg";
 import {
   SettingsIcon,
   CrossIcon,
@@ -605,6 +605,7 @@ export default function SettingsModal({
       poolToSave
     );
     setCustomPresets(getCustomPresets());
+    refreshCustomDefaultPhotos();
     setSelectedPresetId(created.id);
     setNewPresetName("");
     setPresetNotice(`Saved preset "${created.name}" with ${poolToSave.length} players!`);
@@ -754,6 +755,7 @@ export default function SettingsModal({
       players
     );
     setCustomPresets(getCustomPresets());
+    refreshCustomDefaultPhotos();
     setSelectedPresetId(created.id);
 
     if (applyImmediately) {
